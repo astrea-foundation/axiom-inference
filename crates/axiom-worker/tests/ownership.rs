@@ -1334,10 +1334,41 @@ fn minimal_solid_png(width: u32, height: u32) -> Vec<u8> {
     png
 }
 
-struct FixtureImage;
+struct FixtureImage(axiom_worker::engine::PrivateEngines);
+
+impl FixtureImage {
+    fn media() -> Self {
+        // Keep the production media worker's admission rules. Only rendering is synthetic.
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../../../deploy/direct/media/engines.json"))
+                .unwrap();
+        let profile = config["environment"]["AXIOM_IMAGE_MODEL_PROFILE"]
+            .as_str()
+            .unwrap();
+        Self(
+            axiom_worker::engine::PrivateEngines::new(
+                None,
+                Some("http://127.0.0.1:8080".into()),
+                None,
+                Some("http://127.0.0.1:8081".into()),
+            )
+            .unwrap()
+            .with_image_profile(profile)
+            .unwrap(),
+        )
+    }
+}
 
 #[async_trait]
 impl Engine for FixtureImage {
+    async fn preflight(
+        &self,
+        input: &Input,
+        limits: &axiom_pool_protocol::types::Limits,
+    ) -> Result<u32> {
+        self.0.preflight(input, limits).await
+    }
+
     async fn run(&self, _: &Job, input: Input, events: mpsc::Sender<Event>) -> Result<Completed> {
         let Input::Image {
             references,
@@ -1366,6 +1397,78 @@ impl Engine for FixtureImage {
             },
         })
     }
+}
+
+#[tokio::test]
+async fn media_image_profiles_pass_preflight_and_return_bound_step_counts() {
+    use axiom_pool_protocol::{crypto::BINARY_EXCHANGE_CONTENT_TYPE, types::Operation};
+    let fixture = Fixture::new();
+    let ledger = Arc::new(Ledger::default());
+    let app = runtime::router(limited_core(
+        &fixture,
+        ledger.clone(),
+        Arc::new(FixtureImage::media()),
+        2,
+    ));
+    for (steps, budget, allowed) in [(8, 8, true), (25, 25, true), (9, 9, false), (25, 8, false)] {
+        let now = axiom_worker::now();
+        let mut grant = fixture.grant("media", now);
+        grant.binding.operation = Operation::Image;
+        grant.binding.limits.image_steps = budget;
+        grant.binding.limits.deadline = now + if steps == 8 { 180 } else { 300 };
+        let input = Input::Image {
+            prompt: "Synthetic image".into(),
+            references: vec![],
+            uncensored: false,
+            width: 256,
+            height: 256,
+            steps,
+            seed: 1,
+        };
+        let (raw, digest, ctx, binding) = binary_request(&fixture, &grant, input, now);
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/v1/exchange")
+                    .header("content-type", BINARY_EXCHANGE_CONTENT_TYPE)
+                    .body(Body::from(raw))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        if !allowed {
+            assert_eq!(
+                response.status(),
+                StatusCode::FORBIDDEN,
+                "{steps} steps, budget {budget}"
+            );
+            continue;
+        }
+        assert_eq!(
+            response.status(),
+            StatusCode::OK,
+            "{steps} steps, budget {budget}"
+        );
+        let nonce = response.headers()["axiom-pool-response-nonce"]
+            .to_str()
+            .unwrap();
+        let mut reader = ctx.response(nonce).unwrap();
+        let mut frames = FrameVerifier::new(
+            grant.binding,
+            &binding,
+            &digest,
+            &hex::decode(nonce).unwrap(),
+        )
+        .unwrap();
+        let body = response.into_body().collect().await.unwrap().to_bytes();
+        for opened in reader.push(&body).unwrap() {
+            frames.push(&opened).unwrap();
+        }
+        reader.finish().unwrap();
+        assert_eq!(frames.finish().unwrap().usage.image_steps, u64::from(steps));
+    }
+    assert_eq!(ledger.claims.lock().await.len(), 2);
+    assert_eq!(ledger.receipts.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]
@@ -1533,7 +1636,12 @@ async fn binary_exchange_proof_window_and_webp_references_verify_end_to_end() {
     expired_grant.binding.limits.image_pixels = 256 * 256;
     expired_grant.binding.limits.image_steps = 8;
     expired_grant.binding.limits.input_image_pixels = webp_ref.pixels();
-    let app_image = runtime::router(limited_core(&f, ledger.clone(), Arc::new(FixtureImage), 2));
+    let app_image = runtime::router(limited_core(
+        &f,
+        ledger.clone(),
+        Arc::new(FixtureImage::media()),
+        2,
+    ));
     let (expired_raw, _, _, _) = binary_request(
         &f,
         &expired_grant,

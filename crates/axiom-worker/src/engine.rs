@@ -180,6 +180,7 @@ pub struct PrivateEngines {
     llm_origin: Option<String>,
     video_origin: Option<String>,
     image_origin: Option<String>,
+    quality_images: bool,
     model: Option<String>,
     image_ids: Arc<Mutex<BTreeSet<String>>>,
 }
@@ -238,10 +239,22 @@ impl PrivateEngines {
             llm_origin,
             video_origin,
             image_origin,
+            quality_images: false,
             model,
             image_ids: Arc::new(Mutex::new(BTreeSet::new())),
         })
     }
+
+    /// Match the image recipe selected by the measured engine configuration.
+    pub fn with_image_profile(mut self, profile: &str) -> Result<Self> {
+        self.quality_images = match profile {
+            "legacy" => false,
+            "media-v3" => true,
+            _ => anyhow::bail!("unknown Comfy image profile"),
+        };
+        Ok(self)
+    }
+
     #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     async fn chat(
         &self,
@@ -487,6 +500,21 @@ impl PrivateEngines {
             finish_reason: finish.ok_or(EngineRequestError("missing finish"))?,
         })
     }
+
+    // Use the same limits before claiming a job and before dispatching it.
+    fn validate_image_limits(&self, width: u32, height: u32, steps: u32) -> Result<()> {
+        ensure!(
+            steps == 8 || (steps == 25 && self.quality_images),
+            "unsupported Comfy image step count"
+        );
+        ensure!(
+            u64::from(width) * u64::from(height)
+                <= axiom_pool_protocol::vision::MAX_GENERATED_PIXELS,
+            "Comfy image limits exceeded"
+        );
+        Ok(())
+    }
+
     async fn image(
         &self,
         job: &Job,
@@ -507,10 +535,7 @@ impl PrivateEngines {
             .as_ref()
             .context("image engine unavailable")?;
         use sha2::{Digest, Sha256};
-        ensure!(
-            matches!(steps, 8 | 25),
-            "Comfy image engine requires 8 or 25 steps"
-        );
+        self.validate_image_limits(width, height, steps)?;
         let id = hex::encode(rand::random::<[u8; 32]>());
         let mut seen = self.image_ids.lock().await;
         ensure!(
@@ -735,6 +760,18 @@ mod image_stream_tests {
     use axum::{Router, body::Body, routing::get};
     use std::convert::Infallible;
 
+    #[test]
+    fn image_profiles_preserve_legacy_and_pixel_limits() {
+        let engines =
+            PrivateEngines::new(None, Some("http://127.0.0.1:8080".into()), None, None).unwrap();
+        assert!(engines.validate_image_limits(1280, 1280, 8).is_ok());
+        assert!(engines.validate_image_limits(1280, 1280, 25).is_err());
+        let media = engines.with_image_profile("media-v3").unwrap();
+        assert!(media.validate_image_limits(1280, 1280, 25).is_ok());
+        assert!(media.validate_image_limits(2048, 2080, 25).is_err());
+        assert!(media.with_image_profile("unknown").is_err());
+    }
+
     async fn response() -> (
         mpsc::Sender<Result<Vec<u8>, Infallible>>,
         reqwest::Response,
@@ -924,12 +961,7 @@ impl Engine for PrivateEngines {
                 ..
             } => {
                 ensure!(self.image_origin.is_some(), "image engine unavailable");
-                ensure!(
-                    *steps == 8
-                        && u64::from(*width) * u64::from(*height)
-                            <= axiom_pool_protocol::vision::MAX_GENERATED_PIXELS,
-                    "Comfy image limits exceeded"
-                );
+                self.validate_image_limits(*width, *height, *steps)?;
                 if self.video_origin.is_some() {
                     Ok(1)
                 } else {

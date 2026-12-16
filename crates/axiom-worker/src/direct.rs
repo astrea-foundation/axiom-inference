@@ -276,12 +276,18 @@ async fn activate(
         tokio::fs::create_dir_all(&receipts).await?;
         use std::os::unix::fs::PermissionsExt;
         tokio::fs::set_permissions(&receipts, std::fs::Permissions::from_mode(0o700)).await?;
-        let engine = Arc::new(PrivateEngines::new(
-            state.cfg.llm_origin.clone(),
-            state.cfg.image_origin.clone(),
-            state.cfg.llm_model.clone(),
-            state.cfg.video_origin.clone(),
-        )?);
+        // The measured supervisor supplies the same profile to Comfy and this worker.
+        let profile =
+            std::env::var("AXIOM_IMAGE_MODEL_PROFILE").unwrap_or_else(|_| "legacy".into());
+        let engine = Arc::new(
+            PrivateEngines::new(
+                state.cfg.llm_origin.clone(),
+                state.cfg.image_origin.clone(),
+                state.cfg.llm_model.clone(),
+                state.cfg.video_origin.clone(),
+            )?
+            .with_image_profile(&profile)?,
+        );
         // First activation is recoverable: the initramfs sets the next
         // boot back to stock. Only a fully verified, operator-leased boot
         // re-arms this exact immutable candidate for subsequent starts.

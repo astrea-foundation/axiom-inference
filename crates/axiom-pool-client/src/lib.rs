@@ -63,6 +63,7 @@ pub enum FreeTierLimitKind {
     ConcurrentChat,
     ConcurrentImage,
     ConcurrentVideo,
+    MediaTier,
 }
 
 impl FreeTierLimitKind {
@@ -73,6 +74,7 @@ impl FreeTierLimitKind {
             Self::ConcurrentChat => "free_concurrent_chat_limit",
             Self::ConcurrentImage => "free_concurrent_image_limit",
             Self::ConcurrentVideo => "free_concurrent_video_limit",
+            Self::MediaTier => "free_media_tier_required",
         }
     }
 
@@ -83,6 +85,7 @@ impl FreeTierLimitKind {
             "free_concurrent_chat_limit" => Some(Self::ConcurrentChat),
             "free_concurrent_image_limit" => Some(Self::ConcurrentImage),
             "free_concurrent_video_limit" => Some(Self::ConcurrentVideo),
+            "free_media_tier_required" => Some(Self::MediaTier),
             _ => None,
         }
     }
@@ -111,6 +114,9 @@ impl std::fmt::Display for FreeTierLimit {
             }
             FreeTierLimitKind::ConcurrentVideo => {
                 "Free plan concurrency limit reached: up to 1 concurrent video generation at a time. Wait for it to finish or upgrade your plan."
+            }
+            FreeTierLimitKind::MediaTier => {
+                "Free accounts are limited to Fast image generation and up to 5-second videos. Upgrade your plan to continue."
             }
         };
         formatter.write_str(message)
@@ -905,6 +911,11 @@ mod tests {
                 "free_concurrent_video_limit",
                 FreeTierLimitKind::ConcurrentVideo,
                 "up to 1 concurrent video generation at a time",
+            ),
+            (
+                "free_media_tier_required",
+                FreeTierLimitKind::MediaTier,
+                "Free accounts are limited to Fast image generation",
             ),
         ] {
             let err = too_many_requests_error(&json!({

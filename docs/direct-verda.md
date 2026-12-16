@@ -24,6 +24,19 @@ to the originating account session. Each poll uses the same signing key,
 request ID and wait deadline. An authentication rejection ends the operation.
 Credential renewal does not retry a dispatched request.
 
+## Image generation profiles
+
+The measured `AXIOM_IMAGE_MODEL_PROFILE` selects the image recipe for both the
+Rust worker and Comfy. The `media-v3` profile accepts Fast (8 steps) and
+Quality (25 steps). The legacy profile accepts only 8 steps. Each request must
+fit its signed step and pixel budgets. Worker preflight checks the profile
+before claiming the job and repeats the same checks at dispatch.
+
+After a media worker rollout, qualify both profiles with encrypted requests.
+Verify the returned PNG and the step count in each authenticated terminal
+receipt. A successful reservation or transport connection alone cannot
+establish that the worker accepted the requested profile.
+
 ## Capacity, overload and automatic recovery
 
 AMD endorsement certificates and the current CRL accompany each CPU report as
