@@ -71,8 +71,8 @@ COPY --from=worker /src/target/release/axiom-worker /usr/local/bin/axiom-worker
 COPY --from=worker /src/target/release/axiom-direct-verify /usr/local/bin/axiom-direct-verify
 COPY providers/direct/axiom_direct /opt/axiom/axiom_direct
 RUN mkdir -p /opt/axiom/bundled
-COPY artifacts/models/uncensored.safetensors* /opt/axiom/bundled/
-COPY deploy/direct/vendor-roots.json /opt/axiom/
+COPY deploy/direct/vendor-roots.json artifacts/models/uncensored.safetensors* /opt/axiom/bundled/
+RUN mv /opt/axiom/bundled/vendor-roots.json /opt/axiom/vendor-roots.json
 COPY deploy/direct /opt/axiom-src/deploy/direct
 COPY scripts/build_direct_tools.py /opt/axiom-src/scripts/build_direct_tools.py
 COPY providers/direct/axiom_direct /opt/axiom-src/providers/direct/axiom_direct
