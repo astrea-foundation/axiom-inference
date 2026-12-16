@@ -2072,15 +2072,24 @@ mod tests {
 
         // Fast 8-step image (180s) keeps full-deadline proof coverage.
         assert!(!is_long_media_execution(Operation::Image, t + 180, t));
-        assert_eq!(execution_proof_horizon(Operation::Image, t + 180, t), t + 180);
+        assert_eq!(
+            execution_proof_horizon(Operation::Image, t + 180, t),
+            t + 180
+        );
 
         // Quality / Ultra 25-step image (300s) exceeds a 240s attestation proof,
         // so it uses the 90s horizon with mid-stream proof renewal just like video.
         assert!(is_long_media_execution(Operation::Image, t + 300, t));
-        assert_eq!(execution_proof_horizon(Operation::Image, t + 300, t), t + 90);
+        assert_eq!(
+            execution_proof_horizon(Operation::Image, t + 300, t),
+            t + 90
+        );
 
         // Video (480s) continues using the 90s horizon with mid-stream renewal.
         assert!(is_long_media_execution(Operation::Video, t + 480, t));
-        assert_eq!(execution_proof_horizon(Operation::Video, t + 480, t), t + 90);
+        assert_eq!(
+            execution_proof_horizon(Operation::Video, t + 480, t),
+            t + 90
+        );
     }
 }
