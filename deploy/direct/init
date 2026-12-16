@@ -1,0 +1,142 @@
+#!/bin/sh
+# This complete loader is covered by the SNP initramfs measurement.
+# No root shell, provider startup script, or mutable executable is run.
+set -eu
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+fatal() {
+    trap - EXIT
+    echo 'Axiom measured boot failed; inference is unavailable.' >/dev/console
+    poweroff -f || true
+    while :; do sleep 3600; done
+}
+trap fatal EXIT
+mount -t devtmpfs devtmpfs /dev
+exec </dev/null >/dev/console 2>&1
+mkdir -p /proc /sys /run /host /newroot
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
+modprobe virtio_pci
+modprobe virtio_blk
+modprobe dm_verity
+modprobe loop
+modprobe ext4
+modprobe squashfs
+/usr/lib/systemd/systemd-udevd --daemon
+udevadm trigger --type=subsystems --action=add
+udevadm trigger --type=devices --action=add
+udevadm settle --timeout=30
+# The provider's root= value cannot replace the compiled storage path or hash.
+# It is also included in the independently recomputed SNP measurement.
+for attempt in 1 2 3 4 5 6 7 8 9 10; do
+    test -b /dev/vda1 && break
+    sleep 1
+done
+mount -t ext4 -o rw,nosuid,nodev,noexec /dev/vda1 /host
+# One-shot recovery is part of the measured loader, before any keys/prompts.
+# A failed first boot can be started again into the prior stock SSH image.
+. /axiom/rollback.conf
+test -d /host/boot && test ! -L /host/boot
+if test -n "$BOOT_PARTITION"; then
+    mount -t ext4 -o rw,nosuid,nodev,noexec "$BOOT_PARTITION" /host/boot
+fi
+# Only a previously admitted exact candidate is eligible for automatic recovery.
+# This untrusted counter controls availability only, never measurement or keys.
+# After three unsuccessful recovery starts, retain the stock rescue boot.
+next_kernel=$STOCK_KERNEL
+next_initrd=$STOCK_INITRD
+marker=/host/var/lib/axiom-release/$RECOVERY_MARKER
+if test -f "$marker" && test ! -L "$marker"; then
+    count=$(head -c 2 "$marker")
+    case "$count" in
+        0|1|2)
+            next_kernel=$CANDIDATE_KERNEL
+            next_initrd=$CANDIDATE_INITRD
+            rm -f "$marker.new"
+            printf '%s\n' "$((count + 1))" >"$marker.new"
+            mv -f "$marker.new" "$marker"
+            ;;
+        *) rm -f "$marker" ;;
+    esac
+fi
+rm -f /host/vmlinuz /host/initrd.img /host/boot/vmlinuz /host/boot/initrd.img
+ln -s "${next_kernel##*/}" /host/boot/vmlinuz
+ln -s "${next_initrd##*/}" /host/boot/initrd.img
+sync
+if test -n "$BOOT_PARTITION"; then umount /host/boot; fi
+umount /host
+mount -t ext4 -o ro,nosuid,nodev,noexec /dev/vda1 /host
+. /axiom/verity.conf
+data=$(losetup --find --show --read-only /host/var/lib/axiom-release/root.squashfs)
+hash=$(losetup --find --show --read-only /host/var/lib/axiom-release/root.verity)
+# No external dmsetup udev rules/cookie service is required by this loader.
+# The library creates its own fixed device node before returning.
+DM_DISABLE_UDEV=1 veritysetup open "$data" axiom-root "$hash" "$ROOT_HASH" --hash=sha256 \
+    --data-block-size=4096 --hash-block-size=4096 --data-blocks="$DATA_BLOCKS" \
+    --salt="$SALT" --no-superblock --panic-on-corruption
+mount -t squashfs -o ro,nodev /dev/mapper/axiom-root /newroot
+echo AXIOM_VERITY_ROOT_MOUNTED
+udevadm settle --timeout=30
+udevadm control --exit
+mkdir -p /run/axiom-release /run/axiom-host /run/axiom-home
+chmod 0700 /run/axiom-home
+cp /axiom/release.json /run/axiom-release/release.json
+cp /axiom/worker.json /run/axiom-release/worker.json
+cp /axiom/boot-control.json /run/axiom-release/boot-control.json
+# Several CUDA libraries use HOME rather than XDG_CACHE_HOME. Keep their
+# runtime/JIT caches in private RAM while the complete root remains read-only.
+mkdir -p /run/systemd/system/axiom-direct.service.d
+cat > /run/systemd/system/axiom-direct.service.d/10-axiom-ram-home.conf <<'AXIOM_HOME'
+[Service]
+Environment=HOME=/run/axiom-home
+Environment=FLASHINFER_WORKSPACE_BASE=/run/axiom-cache
+AXIOM_HOME
+# The minimal root does not depend on a separate DNS stub daemon. The fixed
+# resolver file and network readiness gate are part of this measured loader.
+printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions timeout:3 attempts:2\n' > /run/axiom-release/resolv.conf
+chmod 0444 /run/axiom-release/resolv.conf
+mkdir -p /run/systemd/system/network-online.target.wants
+ln -s /run/systemd/system/axiom-network-online.service \
+    /run/systemd/system/network-online.target.wants/axiom-network-online.service
+# Netplan may mask its generic waiter when an interface is optional. Use our
+# own fixed waiter so inference always waits for this IPv4 interface.
+cat > /run/systemd/system/axiom-network-online.service <<'AXIOM_NETWORK'
+[Unit]
+Description=Axiom IPv4 network readiness
+DefaultDependencies=no
+BindsTo=systemd-networkd.service
+After=systemd-networkd.service
+Before=network-online.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/systemd/systemd-networkd-wait-online --interface=eth0 --ipv4 --timeout=120
+ExecStartPost=/bin/echo AXIOM_GUEST_IPV4_READY
+RemainAfterExit=yes
+TimeoutStartSec=130
+StandardOutput=journal+console
+StandardError=journal+console
+AXIOM_NETWORK
+mount --move /host /run/axiom-host
+# The optional data disk holds public model files named by their signed SHA-256.
+# It is a source of bytes only. The supervisor authenticates each private RAM copy.
+if [ -b /dev/vdb ] && [ "$(/sbin/blkid -p -s LABEL -o value /dev/vdb 2>/dev/null || true)" = AXIOM-MODELS ]; then
+    mkdir -m 0700 /run/axiom-public-models
+    if ! mount -t ext4 -o ro,noload,nosuid,nodev,noexec /dev/vdb /run/axiom-public-models; then
+        rmdir /run/axiom-public-models
+        echo 'Public model volume unavailable; using the boot cache and pinned sources.'
+    fi
+fi
+mount --move /run /newroot/run
+mount -o bind /newroot/run/axiom-release/resolv.conf /newroot/etc/resolv.conf
+mount -o remount,bind,ro,nosuid,nodev,noexec /newroot/etc/resolv.conf
+mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs /newroot/tmp
+mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /newroot/var
+model_size=52G
+if [ -d /newroot/opt/axiom/comfy-video ]; then model_size=72G; fi
+mount -t tmpfs -o size="$model_size",mode=0755,nosuid,nodev,noexec tmpfs /newroot/models
+mount --move /dev /newroot/dev
+mount --move /proc /newroot/proc
+mount --move /sys /newroot/sys
+exec /bin/busybox switch_root /newroot /sbin/init

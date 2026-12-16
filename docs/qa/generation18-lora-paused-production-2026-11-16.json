@@ -1,0 +1,203 @@
+{
+  "schema": "axiom-direct-lora-pause-production-qualification-v1",
+  "date": "2026-11-16",
+  "status": "activated-and-verified",
+  "qualified_at": "2026-11-16T17:27:37.664Z",
+  "worker": {
+    "source_revision": "04eba84e2ed67dad26ad72689135dafa6a24f3f3",
+    "source_sha256": "6783b04ed7f805b67887d0c1c37db1149e94f0a97f6d806cc4858ad8e1fed102",
+    "generation": 18,
+    "policy_sequence": 25,
+    "policy_expires_at": null,
+    "deployment_digest": "c5255faf165a4d0e702de625347074b68491735ea8c18634d800379fbdbbd6bb",
+    "snp_measurement": "8ac20268a265f88a9c707cff2f16771c8b23bf0df5de03bba765fd00b64b1e67bb4bfcc80e3e84bae1742e6e8b5b42ef",
+    "root_hash": "6e92a79fb237ef59dd91fc6cab213d82cfe3f0de15bd6df51edc0c05eba1c5a5",
+    "accepted_identity": {
+      "boot_id": "76dfdc7f4c4cc4e4e9583edcc836fdb39834845e5173bf048eda71cfdc3eb04c",
+      "deployment_digest": "c5255faf165a4d0e702de625347074b68491735ea8c18634d800379fbdbbd6bb",
+      "encryption_key": "0026d823169c5f280ba5b2379e158d0712f2adc41ec638d23e495add207c7b02",
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "identity_key": "e4c1fffed88dbde313633f0f6248ed67cf8d82b64bf9174d626ca379c97df2c8",
+      "logical_origin": "https://worker.axiom.stream:8443",
+      "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+      "worker_id": "5686c1d6de620fc23a45141eb84e64d5"
+    },
+    "hardware_verified": true,
+    "workload_binding_verified": true,
+    "live_request_checks": [
+      {
+        "id": "cpu_tee",
+        "label": "AMD SEV-SNP",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "nvidia_gpu",
+        "label": "NVIDIA confidential GPU",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "worker_binding",
+        "label": "Measured workload and worker keys",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "model_binding",
+        "label": "Verified model inventory",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "tls_binding",
+        "label": "CPU-bound TLS certificate",
+        "status": "verified",
+        "passed": true
+      }
+    ]
+  },
+  "image_policy": {
+    "uncensored_lora_enabled": false,
+    "lora_loader_skipped": true,
+    "runtime_overrides_cannot_reenable": true,
+    "legacy_true_requests_use_base": true,
+    "generation_editing_and_regeneration_use_base": true,
+    "artifact_retained_for_installed_model_manifest_compatibility": true
+  },
+  "controllers": [
+    {
+      "environment": "production",
+      "backend_healthy": true,
+      "backend_image": "sha256:4ac849e505cd0a4cdaf134988c62ac15f5e18f50bdb69cf2ba86785ce8ded84c",
+      "admission_enabled": true,
+      "policy_sequence": 25,
+      "boot_id": "76dfdc7f4c4cc4e4e9583edcc836fdb39834845e5173bf048eda71cfdc3eb04c",
+      "renewed_lease_expires_at": 1794850591
+    },
+    {
+      "environment": "staging",
+      "backend_healthy": true,
+      "backend_image": "sha256:4ac849e505cd0a4cdaf134988c62ac15f5e18f50bdb69cf2ba86785ce8ded84c",
+      "admission_enabled": true,
+      "policy_sequence": 25,
+      "boot_id": "76dfdc7f4c4cc4e4e9583edcc836fdb39834845e5173bf048eda71cfdc3eb04c",
+      "renewed_lease_expires_at": 1794850613
+    }
+  ],
+  "encrypted_chat": {
+    "authenticated_completion": true,
+    "settled": true,
+    "request_id": "857ce941d1264c2a949604e593cb6c4d",
+    "same_independently_verified_boot": true
+  },
+  "encrypted_image": {
+    "legacy_tagged_selection_exercised": true,
+    "authenticated_completion": true,
+    "settled": true,
+    "request_id": "694687b7ab2acb02405f49120140b5bb",
+    "width": 2048,
+    "height": 2048,
+    "bytes": 11828470,
+    "sha256": "fc63b0d93669c69fe699890b3e2e3895e1a07188f5b8f56ba6cfcd292fe2ebf6",
+    "seconds": 45.666,
+    "image_steps": "8",
+    "same_independently_verified_boot": true,
+    "progress": [
+      {
+        "stage": "queued",
+        "percent": 0
+      },
+      {
+        "stage": "generating",
+        "percent": 1
+      },
+      {
+        "stage": "generating",
+        "percent": 36
+      },
+      {
+        "stage": "generating",
+        "percent": 48
+      },
+      {
+        "stage": "generating",
+        "percent": 71
+      },
+      {
+        "stage": "generating",
+        "percent": 95
+      },
+      {
+        "stage": "finishing",
+        "percent": 99
+      }
+    ]
+  },
+  "encrypted_reference_edit": {
+    "chat_model": "tinfoil-gemma4-31b",
+    "authenticated_completion": true,
+    "settled": true,
+    "request_id": "0547e300e4333dd36bb99922e9304528",
+    "width": 2048,
+    "height": 2048,
+    "bytes": 10863347,
+    "sha256": "a047a967b84ba39a3c5cff332a7f0d049ebfaf17a4aebed8a9512ab7d2488e35",
+    "seconds": 28.273,
+    "source_image_ids": [
+      "base-reference"
+    ],
+    "same_independently_verified_boot": true
+  },
+  "gateway": {
+    "source_revision": "b86991a578b5022e44c87590c4473fd3f6e42a90",
+    "generation": 11,
+    "image_digest": "sha256:b57d1d3815364097992413dbdd6b62d810eb28e57c4380155ffd958c41b2a48b",
+    "origin": "https://axiom-gateway.axiomai.containers.tinfoil.dev"
+  },
+  "monitoring": {
+    "host_role": "production-api-server",
+    "hostname": "astrea-node-01",
+    "compose_project": "axiom-production-monitoring",
+    "container_image": "sha256:4474374f81db30991795157a7dc51f5af053f4e36b1914d8f5a1f54d3a6f12c9",
+    "source_revision": "170a99cff0e32c6227803b44ecc69e170390dc95",
+    "policy_sequence": 25,
+    "deployment_digest": "c5255faf165a4d0e702de625347074b68491735ea8c18634d800379fbdbbd6bb",
+    "maintenance": false,
+    "phase": "monitoring",
+    "fresh_independent_hardware_workload_tls_probe": "healthy",
+    "observed_normal_loop_event": "healthy",
+    "automatic_restarts_during_qualification": 0,
+    "legacy_monitor_retirement_confirmed": false
+  },
+  "validation": {
+    "direct_python_tests_passed": 126,
+    "secure_client_rust_tests_passed": 136,
+    "secure_client_live_tests_ignored": 3,
+    "inference_contract_rust_tests_passed": 14,
+    "cargo_fmt_check": true
+  },
+  "coordination": {
+    "security_updated_backend_image_preserved": true,
+    "all_other_pool_settings_preserved": true,
+    "publisher_and_verifier_pins_preserved": true,
+    "runtime_environment_preserved": true,
+    "production_host_rebooted": false,
+    "scratch_build_container_removed_after_artifact_verification": true,
+    "unexpected_provider_power_submissions": 0
+  },
+  "artifact_verification": {
+    "uploaded_files_independently_hash_verified": 10,
+    "verity_recomputed_locally_exact_digest_matches_trusted_linux_output": true,
+    "previous_approved_generation17_and_stock_boot_preserved": true,
+    "private_signing_keys_uploaded": false
+  },
+  "desktop": {
+    "local_native_source_revision": "a77551391bd46cc916f90bd1e3625ce5fb8d1726",
+    "local_app_restarted_with_base_policy": true,
+    "new_native_release_published": false,
+    "public_version": "0.1.22",
+    "release_catalog_unchanged": true,
+    "release_catalog_sha256": "41de1ba07eb337e844f32a95433cf9e4c0800dbd532ba57bb5a4da468ebc5e34"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "amd": {
+    "product": "Turin",
+    "root_sha256": "1f084161a44bb6d93778a904877d4819cafa5d05ef4193b2ded9dd9c73dd3f6a",
+    "minimum_tcb": {"fmc": 1, "bootloader": 3, "tee": 2, "snp": 6, "microcode": 98}
+  },
+  "nvidia_anchors": [
+    "2df8907cf4d6c277b855d407ec178a649930a8e73f7294e8fce66e6ee27c5175",
+    "38e3daf3cdbd5243bb15dd7993edcdd83a7238cb6745b980f8f3bf0a31a0d343"
+  ]
+}

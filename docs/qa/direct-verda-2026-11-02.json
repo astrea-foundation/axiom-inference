@@ -1,0 +1,397 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-11-02T21:35:05.429820+00:00",
+  "branch": "feat/direct-snp-nvidia",
+  "implementation_commit": "7c9c45d",
+  "target": {
+    "provider": "Verda",
+    "current_endpoint": "203.0.113.10:8443",
+    "logical_origin": "https://axiom-worker.invalid:8443",
+    "last_address": "203.0.113.11",
+    "original_address": "203.0.113.12",
+    "last_instance_id": "f91974da-3951-49c0-8192-fb4abb14ad5a",
+    "current_instance_id": "a4ff5f03-e65d-4dbb-9162-e51531bad6ca",
+    "current_address": "203.0.113.10",
+    "instance_type": "1RTXPRO6000.30V.CC",
+    "location": "FIN-03",
+    "is_spot": false
+  },
+  "qualification": {
+    "independent_hardware_verification": true,
+    "private_engine_functional_tests": true,
+    "diagnostic_boot_test": true,
+    "approved_boot_staged": true,
+    "approved_real_cvm_boot_verified": true,
+    "direct_encrypted_inference_verified": true,
+    "pending": null,
+    "exact_sealed_image_engine_startup_verified": true,
+    "independent_workload_key_binding_verified": true,
+    "encrypted_text_verified": true,
+    "encrypted_image_verified": true
+  },
+  "hardware": {
+    "cpu": "AMD EPYC Turin",
+    "vcpus": 30,
+    "guest_memory_gib_approx": 87,
+    "snp_report_version": 5,
+    "vmpl": 0,
+    "debug_forbidden": true,
+    "migration_agent_forbidden": true,
+    "amd_certificate_chain_and_report_signature_verified": true,
+    "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+    "driver": "595.91.07",
+    "nvml_observed": {
+      "environment": 2,
+      "cc_feature": 1,
+      "devtools": 0,
+      "multigpu": 0
+    },
+    "nvidia_nras": "v4, claims 3.0; overall/detached signatures, nonce, secure boot, disabled debug, measurements, RIM and OCSP checks passed",
+    "hardware_assessment_is_not_a_workload_key_custody_claim": true
+  },
+  "release": {
+    "generation": 5,
+    "deployment_digest": "5592ab644f9813ae588808bcadddc9cbbd11fad9939b44c0d38d73e0ae06ba6e",
+    "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+    "policy_sequence": 9,
+    "policy_expires_at": 1794250594,
+    "root_source_sha256": "e50ddc33278b2d322f26cfc61aaa42a5a278e42bee88f827131e16cc21b2ae38",
+    "boot_source_sha256": "9ee1388d56f6a2b9736fbe4a44837c3677489dada14adf249ec9d8034740b013",
+    "build": {
+      "base_image": "docker.io/library/ubuntu@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c",
+      "builder_image_sha256": "4b3e7a23f810880a4f01e15709faded4f5013596ef7d52059853bda7ddd93c53",
+      "kind": "local-oci",
+      "recipe_sha256": "dd8d3e52eab507034fad53adea6d8b6f73a5c2218621477e01c05aae0b3d13c9"
+    },
+    "rootfs": {
+      "data_bytes": 9671913472,
+      "root_hash": "c9ef44def517efbbd334d6e25244bc17910872cf2d6bca91d3ebeabc492209f0",
+      "salt": "0c289536484756f271a885c809caee42b36f95beb1a31c9b8601678dd69c8b32"
+    },
+    "expected_launch_measurement": "bfa994047da55a9b82f53331feb602ddd852b9f8c21c9c68edd50ab3d8a2bbd01466f049a3b3a35761f1a3ce7f1652ea",
+    "kernel_sha256": "9f55ef7253055a9cf68f8a04323c93dead2fca617386d842fbde9ca7b178b27e",
+    "initrd_sha256": "569d3b208c4aee53fadffc04a23934d58e36df4f5fbba75eb1599c859da5b182",
+    "firmware_sha256": "fea1855b6c983324246e6d3fb6642be200c0a38fd17b94884a45130ffb0b3a81",
+    "revoked_deployments": [
+      "073e96c911814db94475aa6ad062cbb4025dee854d22f068c7458f7a09b8d5d6",
+      "200db7505e41fc7efaa15e2680de35df7ca2dbdbfd90623e63e54b7a202086ce",
+      "2a87c24ab949a79dff576cde68f13938b5f21bc4ac1816a5c8a254dfeb59e95d",
+      "921cf4edc9ab591386a0c4f5127e0bc25e54763b59b9a5451a71ba7be8554e73",
+      "abf34ce37f76b193ddaaccf13c5dbda5579eb1d6ab8c17ca8c35beff35a7254f"
+    ],
+    "measurement_origin": "independently calculated locally using pinned sev-snp-measure and trusted artifacts; not enrolled from a VM quote",
+    "image_sha256": "fc6032605749fdf2f79205b343385687cb49463742e7cabf2a1acddd1045f5d3",
+    "prepared_locally": true,
+    "uploaded": true,
+    "approved_measurement_verified_by_native_client": true,
+    "policy_expires_at_utc": "2026-11-09T18:56:34+00:00",
+    "public_publisher_key": "e8b28619216fe6e0f4c2e15e734b1e689896647417459f8905a90a820bee3aaf",
+    "public_issuer_key": "0f025ae24fd120dca03c1aa3084f58a296450a196d4d2e6e1c60e8e26588dfeb"
+  },
+  "validation": {
+    "python_direct_tests": 48,
+    "rust_workspace_tests": 24,
+    "example_compilation": true,
+    "rustfmt": true,
+    "clippy": "passed with the existing too_many_arguments lint explicitly allowed",
+    "rustls_runtime_certificate_handshake": {
+      "runtime_tls_rustls_handshake": true,
+      "wrong_pin_rejected": true
+    },
+    "tcp_8443_ingress_probe": true,
+    "diagnostic_boot": {
+      "diagnostic_only": true,
+      "confidential_hardware_in_fixture": false,
+      "verity_root_mounted": true,
+      "fixed_boot_commit_helper_passed": true,
+      "smbios_unit_injection_blocked": true,
+      "tmpfiles_injection_blocked": true,
+      "actual_target_boot_links_unchanged": true,
+      "production_initrd_sha256": "9d7fb81f4cdc746d3abac38b449d4ab84c38b3ca26f08c5a124527a0fa44e840",
+      "guest_dns_and_vendor_https": true,
+      "explicit_ipv4_readiness_gate": true,
+      "diagnostic_initrd_sha256": "0a5b81ac94ab1c749af64c25d1a88c72a4643d5c26fca746841b026f4353813f"
+    },
+    "preboot_engine_tests": {
+      "concurrent_coding_requests": 2,
+      "base_image_512_square": true,
+      "vision_blue_image": true,
+      "bundled_lora_image_512_square": true,
+      "models_checked": 23,
+      "model_bytes": 48252847850,
+      "test_scope": "raw private engines on the stock guest; no full direct admission claim"
+    },
+    "guest_network_checks": "explicit IPv4 readiness, DNS resolution, and validated NVIDIA JWKS HTTPS inside the diagnostic guest",
+    "affected_rust_client_tests": 3,
+    "diagnostic_boot_policy_sequence": 8,
+    "current_policy9_full_boot_fixture_run": false,
+    "sealed_userspace_gpu_tensor_probe": {
+      "diagnostic_only": true,
+      "read_only_root_sha256": "fc6032605749fdf2f79205b343385687cb49463742e7cabf2a1acddd1045f5d3",
+      "hardware_check_from_sealed_userspace": {
+        "hardware_verified": true,
+        "workload_keys_verified": false,
+        "measurement": "180c676ffcec560af05188743217c409d9d8f2a1cd30b6a90c17fd211b4ea5acc6b57d4a3d2855f2627a71eb668c396c",
+        "tcb": {
+          "fmc": 1,
+          "bootloader": 3,
+          "tee": 2,
+          "snp": 6,
+          "microcode": 98
+        },
+        "expires_at": 1793626691
+      },
+      "gpu_tensor_checks": {
+        "vllm": {
+          "torch": "2.13.0+cu130",
+          "cuda": "13.0",
+          "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+          "matmul_sum": 4096.0
+        },
+        "comfy": {
+          "torch": "2.14.1+cu130",
+          "cuda": "13.0",
+          "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+          "matmul_sum": 4096.0
+        }
+      },
+      "running_stock_guest_is_not_approved": true
+    },
+    "read_only_flashinfer": {
+      "diagnostic_only": true,
+      "scope": "locked engine dependency in a tenant-controlled read-only Linux container; no confidential GPU qualification",
+      "before": {
+        "import_failed": true,
+        "error": "OSError: [Errno 30] Read-only file system: /root/.cache"
+      },
+      "after": {
+        "locked_flashinfer_import_on_read_only_root": true,
+        "jit_cache_created_in_ram": true,
+        "home": "/run/axiom-home",
+        "flashinfer_workspace_base": "/run/axiom-cache"
+      },
+      "corrected_candidate": "g5-s9-ram-home",
+      "real_corrected_cvm_boot_verified": true
+    },
+    "current_candidate_packaging": {
+      "shell_syntax_valid": true,
+      "ram_home_and_flashinfer_configuration_in_generated_initrd": true,
+      "minimum_policy_sequence_in_generated_worker": 9,
+      "offline_preparation_succeeded_without_rental_access": true
+    },
+    "stock_boot_calibration": {
+      "diagnostic_only": true,
+      "running_image": "stock Ubuntu for boot calibration only",
+      "hardware_verified_locally": true,
+      "vcpus": 30,
+      "vcpu_sig": 11538176,
+      "guest_features": 1,
+      "firmware_sha256": "fea1855b6c983324246e6d3fb6642be200c0a38fd17b94884a45130ffb0b3a81",
+      "kernel_sha256": "9f55ef7253055a9cf68f8a04323c93dead2fca617386d842fbde9ca7b178b27e",
+      "initrd_sha256": "2acda3dd99dd35936b0a75b7da1d96956452995fc44252f256e79ff7940a8c2d",
+      "command_line": "console=ttyS0 root=UUID=a9c87573-c170-44a0-8c14-09fcc03a56a9 ro net.ifnames=0 biosdevname=0 fsck.mode=auto fsck.repair=yes pci=realloc,nocrs",
+      "expected_measurement": "180c676ffcec560af05188743217c409d9d8f2a1cd30b6a90c17fd211b4ea5acc6b57d4a3d2855f2627a71eb668c396c",
+      "quoted_measurement": "180c676ffcec560af05188743217c409d9d8f2a1cd30b6a90c17fd211b4ea5acc6b57d4a3d2855f2627a71eb668c396c",
+      "matches": true,
+      "workload_approved": false
+    },
+    "exact_root_engine_diagnostic": {
+      "diagnostic_only": true,
+      "sealed_userspace_private_engines_ready": true,
+      "worker_started": false,
+      "operator_lease_issued": false,
+      "user_inference_sent": false,
+      "profile": "corrected policy-9 RAM environment",
+      "vm": "203.0.113.10",
+      "date": "2026-11-02",
+      "model_files": 23,
+      "model_bytes": 48252847850,
+      "complete_model_load_and_engine_readiness_verified": true,
+      "no_user_inference_or_operator_lease_sent": true,
+      "running_stock_guest_is_not_approved": true
+    },
+    "live_native_attestation": {
+      "completed_at": "2026-11-02T21:23:41.153589+00:00",
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "expires_at": 1793654859,
+      "hardware_verified": true,
+      "policy_sequence": 9,
+      "worker": {
+        "boot_id": "6f7a761bfc553b1c6abbc48a33214d2144cf873a531b3b440f216810e916aacc",
+        "deployment_digest": "5592ab644f9813ae588808bcadddc9cbbd11fad9939b44c0d38d73e0ae06ba6e",
+        "encryption_key": "5e66230ebe20436b6063b354395a0033dc2d580a2be1cfdffa056eb3b469095b",
+        "evidence_profile": "axiom-snp-nvidia-v1",
+        "identity_key": "f6dd859ae0a32cda24e00841fca23479f330dbf8a797e85780d198242ac72dbd",
+        "logical_origin": "https://axiom-worker.invalid:8443",
+        "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+        "worker_id": "5686c1d6de620fc23a45141eb84e64d5"
+      },
+      "workload_binding_verified": true,
+      "verifier_binary_sha256": "1f9a0c793ab0c581a3cbac7f52e6fd7770e56f8ed61535a71534bc40f12b360d",
+      "approved_measurement": "bfa994047da55a9b82f53331feb602ddd852b9f8c21c9c68edd50ab3d8a2bbd01466f049a3b3a35761f1a3ce7f1652ea",
+      "measurement_enrolled_from_quote": false
+    },
+    "encrypted_requests": {
+      "chat": {
+        "completed_at": "2026-11-02T21:26:46.207829+00:00",
+        "hardware_verified": true,
+        "workload_binding_verified": true,
+        "authenticated_completion": true,
+        "response_frames_verified": true,
+        "signed_receipt_verified": true,
+        "usage": {
+          "image_pixels": 0,
+          "image_steps": 0,
+          "input_tokens": 28,
+          "output_tokens": 59,
+          "reasoning_tokens": 18
+        },
+        "image_bytes": 0,
+        "native_output_sha256": "fbb4079223939444e524ca999dc9a3a1ca495a205eea019f5e724e71d9a66067",
+        "receipt_status": "succeeded",
+        "cpu_bound_tls_hostname_validated": true
+      },
+      "image": {
+        "completed_at": "2026-11-02T21:32:39.099187+00:00",
+        "hardware_verified": true,
+        "workload_binding_verified": true,
+        "authenticated_completion": true,
+        "response_frames_verified": true,
+        "signed_receipt_verified": true,
+        "usage": {
+          "image_pixels": 262144,
+          "image_steps": 8,
+          "input_tokens": 0,
+          "output_tokens": 0
+        },
+        "image_bytes": 173282,
+        "native_output_sha256": "dc0c160cdee09a413e9d8d0bdf6df18b4515f8d591299b3106912425c7fb4e75",
+        "receipt_status": "succeeded",
+        "width": 512,
+        "height": 512,
+        "png_sha256": "1b59eb32e710fb83f0ddb716dec377de13194cad1ad7f9a3f6020f077984b6ab",
+        "cpu_bound_tls_hostname_validated": true
+      }
+    },
+    "image_admission_rejection": {
+      "at": "2026-11-02T21:28:16.014537+00:00",
+      "http_status": 403,
+      "stage": "guest full verification/admission; before inference request construction or dispatch",
+      "inference_sent": false,
+      "automatic_inference_replay": false,
+      "underlying_guest_error_established": false,
+      "subsequent_separate_fresh_attempt_succeeded": true
+    },
+    "native_completion_record": "direct-verda-completions-2026-11-02.json",
+    "public_archive_signatures_and_image_digest_checked": true
+  },
+  "activation": {
+    "boot_links_staged": true,
+    "power_cycle_performed_by_agent": true,
+    "original_stock_kernel_and_initramfs_retained": true,
+    "first_boot_rollback_test_passed": true,
+    "approved_guest_has_ssh": false,
+    "public_port": 8443,
+    "superseded_staging_policy_sequences": [
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "first_boot_recovery_verified_for_policy_sequence": 8,
+    "current_candidate_uploaded": true,
+    "current_policy_sequence": 9,
+    "current_approved_boot_verified": true,
+    "boot_committed_after_verified_operator_admission": true,
+    "api_start_accepted_at": 1793654013,
+    "only_current_os_volume_attached": true
+  },
+  "limits": {
+    "mode": "single-worker free operator",
+    "paid_grants": false,
+    "existing_application_ui_and_account_routing_cut_over": false,
+    "max_sequences": 4,
+    "max_context_tokens": 32768,
+    "policy_max_lifetime_seconds": 604800
+  },
+  "root_build_commit": "443adc3",
+  "provider_operations": {
+    "current_blocker": null,
+    "deletion_reason": "due_to_zero_balance",
+    "deletion_service": "InspectUserPaymentService",
+    "deleted_at": "2026-11-02T16:40:08Z",
+    "last_balance_usd": 30.76105,
+    "earlier_spot_eviction": {
+      "instance_id": "00000000-0000-4000-8000-000000000001",
+      "reason": "evicted_by_on_demand",
+      "at": "2026-11-02T13:08:37.797Z"
+    },
+    "temporary_cpu_recovery_and_staging_instances_removed": true,
+    "recovery_volumes": [
+      {
+        "id": "4de9692e-bd7e-4ec6-b7ba-5e42edee6945",
+        "name": "OS-gMhAikn3",
+        "size_gb": 70,
+        "status": "detached",
+        "permanently_deleted": false,
+        "restored": true,
+        "attached_to": null,
+        "previous_deleted_at": "2026-11-02T16:40:08.145Z",
+        "previous_recovery_deadline_utc": "2026-11-06T16:40:08.145000+00:00"
+      },
+      {
+        "id": "cf1fa30d-9d6c-44dd-b65c-d6265a4c7a72",
+        "name": "Volume-6pQPygEV",
+        "size_gb": 100,
+        "status": "detached",
+        "permanently_deleted": false,
+        "restored": true,
+        "attached_to": null,
+        "previous_deleted_at": "2026-11-02T16:40:08.145Z",
+        "previous_recovery_deadline_utc": "2026-11-06T16:40:08.145000+00:00"
+      },
+      {
+        "id": "185bf2dc-57e6-476c-b4c8-ed2ade85569e",
+        "name": "axiom-repaired-boot-20261102",
+        "size_gb": 70,
+        "status": "detached",
+        "permanently_deleted": false,
+        "restored": true,
+        "attached_to": null,
+        "previous_deleted_at": "2026-11-02T16:40:08.146Z",
+        "previous_recovery_deadline_utc": "2026-11-06T16:40:08.146000+00:00"
+      }
+    ],
+    "recovery_policy_source": "https://support.verda.com/en/articles/8452290",
+    "balance_observed_at": "2026-11-02T21:33:21+00:00",
+    "compute_price_usd_per_hour": 2.7244,
+    "storage_billed_separately": true,
+    "active_instance_count": 1,
+    "recovery_complete": true,
+    "current_instance": {
+      "id": "a4ff5f03-e65d-4dbb-9162-e51531bad6ca",
+      "ip": "203.0.113.10",
+      "status": "running",
+      "instance_type": "1RTXPRO6000.30V.CC",
+      "location": "FIN-03",
+      "is_spot": false,
+      "price_per_hour": 2.7244,
+      "os_volume_id": "b50c1a91-b801-40d8-957d-efd4e48a5dba",
+      "volume_ids": [
+        "b50c1a91-b801-40d8-957d-efd4e48a5dba"
+      ]
+    }
+  },
+  "credentials": {
+    "file": ".local/direct-snp/.env.verda",
+    "mode": "0600",
+    "ignored_by_git": true,
+    "cloud_and_registry_authentication_checked": true,
+    "values_in_tracked_source": 0,
+    "included_in_builds_or_guest": false
+  },
+  "deployment_operator_commit": "c19ac740981824e3aedfa0348015ffde05cfbbed",
+  "historical_record": true,
+  "superseded_by": "direct-verda-permanent-policy-2026-11-02.json"
+}

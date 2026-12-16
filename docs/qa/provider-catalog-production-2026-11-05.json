@@ -1,0 +1,315 @@
+{
+  "date": "2026-11-05",
+  "scope": "Restore additive AstreaAI, NEAR AI and Tinfoil discovery in production Desktop and browser chat",
+  "root_causes": [
+    "Installed AstreaAI discovery returned before loading remote NEAR/Tinfoil catalogs.",
+    "Browser gateway allowlist omitted the Intel root-CRL host used by NEAR verification.",
+    "Browser requests unconditionally included a parallel-tools control unsupported by NEAR.",
+    "NEAR verified its stream receipt and EOF but omitted the shared authenticated-completion notification required by the browser gateway."
+  ],
+  "desktop": {
+    "version": "0.1.18",
+    "revision": "5d520d672b2303f15fbd14ee0862c28ad5af9154",
+    "signed_manifest_verified": true,
+    "complete_eight_installer_inventory": [
+      {
+        "name": "Axiom-0.1.18-linux-amd64.deb",
+        "http": 200,
+        "bytes": 166641568
+      },
+      {
+        "name": "Axiom-0.1.18-linux-x86_64.AppImage",
+        "http": 200,
+        "bytes": 190595962
+      },
+      {
+        "name": "Axiom-0.1.18-mac-universal.pkg",
+        "http": 200,
+        "bytes": 318870107
+      },
+      {
+        "name": "Axiom-0.1.18-win-universal.exe",
+        "http": 200,
+        "bytes": 304224376
+      },
+      {
+        "name": "axiom-desktop-0.1.18-x64.pkg.tar.xz",
+        "http": 200,
+        "bytes": 151657368
+      },
+      {
+        "name": "AxiomCLI-0.1.18-linux-x64.sh",
+        "http": 200,
+        "bytes": 128582230
+      },
+      {
+        "name": "AxiomCLI-0.1.18-mac-universal.pkg",
+        "http": 200,
+        "bytes": 120914619
+      },
+      {
+        "name": "AxiomCLI-0.1.18-win-universal.exe",
+        "http": 200,
+        "bytes": 61734976
+      }
+    ],
+    "package_sha256": "acfac9370de056c8a19eea68844f0066a23114da68c80ad35a3c2b41a9fec051",
+    "apple_installer_signature_valid": true,
+    "notarization_ticket_valid": true,
+    "bundled_cli_and_verifier_signatures_valid": true,
+    "automatic_installed_config": true,
+    "external_operator_config_used": false,
+    "model_count": 12,
+    "model_ids": [
+      "qwen3-6-35b-a3b-fp8",
+      "qwen3-8-27b",
+      "qwen3-vl-30b-a3b-instruct",
+      "glm-5-3-flash",
+      "tinfoil-deepseek-v4-1-flash",
+      "tinfoil-glm-5-3",
+      "tinfoil-kimi-k3-1-pro",
+      "tinfoil-kimi-k3",
+      "tinfoil-llama3-3-70b",
+      "tinfoil-gemma4-31b",
+      "tinfoil-gpt-oss-120b",
+      "direct:qwen3.8-27b"
+    ],
+    "all_near_and_tinfoil_offerings_preserved": true,
+    "completions": [
+      {
+        "provider": "near",
+        "model": "glm-5-3-flash",
+        "encrypted_completion": true,
+        "marker_correct": true,
+        "duration_ms": 11543
+      },
+      {
+        "provider": "tinfoil",
+        "model": "tinfoil-deepseek-v4-1-flash",
+        "encrypted_completion": true,
+        "marker_correct": true,
+        "duration_ms": 4645
+      },
+      {
+        "provider": "astreaai",
+        "model": "direct:qwen3.8-27b",
+        "encrypted_completion": true,
+        "marker_correct": true,
+        "duration_ms": 7422
+      }
+    ],
+    "existing_user_profile_accessed": false,
+    "verified_at": 1793938937
+  },
+  "browser": {
+    "mode": "production",
+    "synthetic_account": true,
+    "local_browser_assets": false,
+    "gateway": {
+      "generation": 6,
+      "source_revision": "dafefddf7e5044277954091cdfe2fcd8c9dfe16e",
+      "config_digest": "3c31bdf4572e0c591657cd919697ab734a8d77442192a401c01961492373eb23",
+      "image_digest": "sha256:54b4df478373912390225b2d1f918d019660fc2191fdda41cacb93f9d5fec081",
+      "policy_sequence": 123
+    },
+    "transport_port": 443,
+    "application_verification_unchanged": true,
+    "provider_tabs": [
+      "Tinfoil7",
+      "NEAR AI4",
+      "AstreaAI1"
+    ],
+    "completions": [
+      {
+        "provider": "NEAR AI",
+        "label": "GLM 5.3 Flash",
+        "marker_correct": true,
+        "duration_ms": 10574
+      },
+      {
+        "provider": "Tinfoil",
+        "label": "DeepSeek V4.1 Flash",
+        "marker_correct": true,
+        "duration_ms": 3889
+      },
+      {
+        "provider": "AstreaAI",
+        "label": "Qwen3.8 Uncensored",
+        "marker_correct": true,
+        "duration_ms": 6510
+      }
+    ],
+    "errors": [],
+    "gateway_http": [
+      {
+        "path": "/v1/attestation",
+        "http": 200
+      },
+      {
+        "path": "/v1/session",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      }
+    ],
+    "verified_at": 1793938825
+  },
+  "held_candidate": {
+    "mode": "candidate",
+    "synthetic_account": true,
+    "local_browser_assets": false,
+    "gateway": {
+      "generation": 6,
+      "source_revision": "dafefddf7e5044277954091cdfe2fcd8c9dfe16e",
+      "config_digest": "3c31bdf4572e0c591657cd919697ab734a8d77442192a401c01961492373eb23",
+      "image_digest": "sha256:54b4df478373912390225b2d1f918d019660fc2191fdda41cacb93f9d5fec081",
+      "policy_sequence": 123
+    },
+    "transport_port": 4443,
+    "application_verification_unchanged": true,
+    "provider_tabs": [
+      "Tinfoil7",
+      "NEAR AI4",
+      "AstreaAI1"
+    ],
+    "completions": [
+      {
+        "provider": "NEAR AI",
+        "label": "GLM 5.3 Flash",
+        "marker_correct": true,
+        "duration_ms": 8634
+      },
+      {
+        "provider": "Tinfoil",
+        "label": "DeepSeek V4.1 Flash",
+        "marker_correct": true,
+        "duration_ms": 3860
+      },
+      {
+        "provider": "AstreaAI",
+        "label": "Qwen3.8 Uncensored",
+        "marker_correct": true,
+        "duration_ms": 7230
+      }
+    ],
+    "errors": [],
+    "gateway_http": [
+      {
+        "path": "/v1/attestation",
+        "http": 200
+      },
+      {
+        "path": "/v1/session",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      },
+      {
+        "path": "/v1/rpc",
+        "http": 200
+      }
+    ],
+    "verified_at": 1793938769
+  },
+  "gateway": {
+    "fresh_challenge_verified": true,
+    "transport_port": 443,
+    "origin": "https://axiom-gateway.axiomai.containers.tinfoil.dev",
+    "generation": 6,
+    "source_revision": "dafefddf7e5044277954091cdfe2fcd8c9dfe16e",
+    "config_digest": "3c31bdf4572e0c591657cd919697ab734a8d77442192a401c01961492373eb23",
+    "image_digest": "sha256:54b4df478373912390225b2d1f918d019660fc2191fdda41cacb93f9d5fec081",
+    "policy_sequence": 123,
+    "evidence_expires_at": 1793939026,
+    "policy_expires_at": 1794010518,
+    "verified_at": 1793938787,
+    "no_user_credential_or_content_sent": true
+  },
+  "browser_assets": {
+    "source_revision": "ef1f92705f6249729b31df2f7f3063d979e93b53",
+    "worker_version": "786be5dc-1ce6-429b-b55b-88f0a392d76d",
+    "public_asset": "/chat/assets/index-Bgzfa0Da.js",
+    "sha256": "493ca36c4f1e7401037da6717d247b27120df705e79a13455242197de399abd8",
+    "public_bytes_match_promoted_build": true
+  },
+  "production_worker": {
+    "generation": 13,
+    "permanent_policy_sequence": 20,
+    "source_revision": "70909982dc978035ffd120c5c47aba6cc9f9f127",
+    "changed_by_this_hotfix": false
+  },
+  "validation": {
+    "shared_secure_client": {
+      "passed": 126,
+      "ignored_environment_dependent": 3,
+      "old_code_regressions_confirmed": true
+    },
+    "browser_tests": 118,
+    "gateway_tests": 27,
+    "gateway_deployment_tests": 7,
+    "strict_clippy_and_format": true,
+    "native_release_run": 42153745004,
+    "native_release_attempt": 2,
+    "platform_publication_run": 42161397645,
+    "gateway_build_run": 42160420532,
+    "gateway_measurement_run": 42161453791
+  },
+  "privacy": {
+    "existing_user_chats_read": false,
+    "existing_user_profile_restarted": false,
+    "inference_plaintext_or_unverified_fallback_added": false
+  },
+  "limits": [
+    "The single AstreaAI GPU and its previously qualified admission limits are unchanged.",
+    "This checks one real encrypted completion per provider from the actual installed Mac package and from both the held and public browser deployments; it is not sustained traffic qualification."
+  ],
+  "publication": {
+    "version": "0.1.18",
+    "revision": "5d520d672b2303f15fbd14ee0862c28ad5af9154",
+    "publisherRevision": "ef1f92705f6249729b31df2f7f3063d979e93b53",
+    "cdn": true,
+    "github": true,
+    "website": true,
+    "channel": true
+  },
+  "health": {
+    "api_liveness": true,
+    "database_readiness": true,
+    "api_container_health": "healthy",
+    "api_restart_policy": "unless-stopped",
+    "external_watchdog_active": true,
+    "external_watchdog_enabled": true
+  }
+}

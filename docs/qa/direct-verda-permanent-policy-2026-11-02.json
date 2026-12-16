@@ -1,0 +1,310 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-11-02T23:49:55.571215+00:00",
+  "branch": "feat/direct-snp-nvidia",
+  "operator_and_client_commit": "7444876fd688465d89aee2e70ff393ba3ec3fc46",
+  "root_build_commit": "1efd65a",
+  "target": {
+    "id": "a4ff5f03-e65d-4dbb-9162-e51531bad6ca",
+    "ip": "203.0.113.10",
+    "status": "running",
+    "instance_type": "1RTXPRO6000.30V.CC",
+    "location": "FIN-03",
+    "is_spot": false,
+    "price_per_hour": 2.7244,
+    "os_volume_id": "b50c1a91-b801-40d8-957d-efd4e48a5dba",
+    "volume_ids": [
+      "b50c1a91-b801-40d8-957d-efd4e48a5dba"
+    ]
+  },
+  "logical_origin": "https://axiom-worker.invalid:8443",
+  "qualification": {
+    "independent_cpu_gpu_workload_key_attestation": true,
+    "approved_real_cvm_boot": true,
+    "encrypted_text": true,
+    "encrypted_image": true,
+    "signed_receipts_verified": true,
+    "boot_committed_after_verified_operator_admission": true
+  },
+  "lifecycle": {
+    "policy_sequence": 10,
+    "policy_expires_at": null,
+    "release_approval": "permanent until explicitly replaced or revoked",
+    "scheduled_policy_renewal_required": false,
+    "tls_leaf_not_after_utc": "9999-12-31T23:59:59+00:00",
+    "scheduled_tls_renewal_required": false,
+    "tls_keys_regenerated_each_boot": true,
+    "fresh_evidence_max_seconds": 240,
+    "fresh_evidence_and_admission_obtained_automatically_per_request": true,
+    "revocation_and_client_sequence_floor_enforced": true,
+    "next_production_sequence_minimum": 12
+  },
+  "release": {
+    "generation": 6,
+    "deployment_digest": "14dc78c055ab316edd043098de8aa5a56dfc704d8a5e2040058f4c2e120db9b0",
+    "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+    "source_sha256": "61e5f81d4a40d4f3a321a640568124b597ce5a4c15f5eb4bd0deb151ffd3b141",
+    "build": {
+      "base_image": "docker.io/library/ubuntu@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c",
+      "builder_image_sha256": "caf39dd5b305eb8c52f7e5f38c04a63861872bdc47bc205357fa59fdc526dcba",
+      "kind": "local-oci",
+      "recipe_sha256": "ce1cbbbe88bfb5295b177187b9c00b435540250fe49c64d4ac90d621a382e58a"
+    },
+    "rootfs": {
+      "data_bytes": 9671921664,
+      "root_hash": "562ba7d9c99a235c32b22a3fc12be03b0829c641c2179373a5e4719c0cb1b81e",
+      "salt": "04bf8dd5b5562ecbcf5e050603c731805ca7374c78650f580e6bcc5c14889094"
+    },
+    "image_sha256": "a7e56ec843697ee7a283e72e5bad0e6e46bbde941d6a203a4d3b3b2a2b56fdf8",
+    "verity_sha256": "f99cbd48b68feae85d91a59d8816b6aac4cad466efc3d1c26e031f6f26f23247",
+    "expected_measurement": "e5c1610bc9605d9bc9369fdb813318ea2e8f07f6880e29bad9a25c373ec87486f58019b53ee4272217718c81bd78bcf3",
+    "quoted_measurement": "e5c1610bc9605d9bc9369fdb813318ea2e8f07f6880e29bad9a25c373ec87486f58019b53ee4272217718c81bd78bcf3",
+    "measurement_matches": true,
+    "expected_measurement_calculated_locally_before_quote": true,
+    "measurement": {
+      "command_line_sha256": "6d81ca06f5690af5402b20344d8a7b61f132d815fbc16037d56f203d8d789e99",
+      "firmware_sha256": "fea1855b6c983324246e6d3fb6642be200c0a38fd17b94884a45130ffb0b3a81",
+      "guest_features": 1,
+      "initrd_sha256": "d920f48cd88ed37af990f43b8f5c72d09481ee5ab2e5e718b268f1d78bfcd6b9",
+      "kernel_sha256": "9f55ef7253055a9cf68f8a04323c93dead2fca617386d842fbde9ca7b178b27e",
+      "measurement": "e5c1610bc9605d9bc9369fdb813318ea2e8f07f6880e29bad9a25c373ec87486f58019b53ee4272217718c81bd78bcf3",
+      "vcpu_sig": 11538176,
+      "vcpus": 30
+    },
+    "publisher_key": "e8b28619216fe6e0f4c2e15e734b1e689896647417459f8905a90a820bee3aaf",
+    "issuer_key": "0f025ae24fd120dca03c1aa3084f58a296450a196d4d2e6e1c60e8e26588dfeb"
+  },
+  "native_attestation_snapshot": {
+    "evidence_profile": "axiom-snp-nvidia-v1",
+    "expires_at": 1793661648,
+    "hardware_verified": true,
+    "policy_sequence": 10,
+    "worker": {
+      "boot_id": "6658d26476936d354ff1952950b1da6920310a137bf3eed6bdf55f823b1c41a7",
+      "deployment_digest": "14dc78c055ab316edd043098de8aa5a56dfc704d8a5e2040058f4c2e120db9b0",
+      "encryption_key": "32487dd608a694087029c9dd3a0ae4f131c07fddfa847282389e7061b89cf91e",
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "identity_key": "e94a37114b763adb2e39f55e17c74ca4431507e1b8c22a09998b4467f4020212",
+      "logical_origin": "https://axiom-worker.invalid:8443",
+      "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+      "worker_id": "5686c1d6de620fc23a45141eb84e64d5"
+    },
+    "workload_binding_verified": true
+  },
+  "encrypted_chat": {
+    "completed_at": "2026-11-02T23:42:23.524530+00:00",
+    "native_output": {
+      "authenticated_completion": true,
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "hardware_verified": true,
+      "image_bytes": 0,
+      "reasoning": "",
+      "receipt": {
+        "payload": "eyJwcm90b2NvbCI6ImF4aW9tLXBvb2wtZTJlZS12MSIsImJpbmRpbmdfc2hhMjU2IjoiMTcxZTIzODVmNTE5NTczMzZiOTZlYTMyOWZjMGYxYWQ0ODZhNWZkMjk3ZDdmZDRiZWYxNDcxZTI5ODI5OGFiZSIsInJlcXVlc3Rfd2lyZV9zaGEyNTYiOiI0MzgxYTI4ZjhjYjkwN2VhY2UxMmVjOGE2NWMzNWQzZWRlZTg5YjM3MzA0ZDBmMTQ2NmExN2E3NWQxMzVhOGMyIiwicmVzcG9uc2VfcHJlZml4X3NoYTI1NiI6IjAxNWRjYjE2NmNhZDE2MzVhMzUzODBkMjg2ZjgwMjZjZTQxNWY5OTNhYjM1MDMxZDNhMDg4ZjcwY2YwZmU2MTYiLCJiaW5kaW5nIjp7ImFjY291bnQiOiJkNjNhNWFjNGFjNDA4Zjk2NjhjOTkxMjA0YTdmZjc0ZCIsImFjY291bnRfc2Vzc2lvbiI6IjFiOGMwMTI5NDFmN2ZmZWE1MjkwMmU0ZjgwMWE4YTVjIiwiY2xpZW50X2prdCI6InFzUVFjcWdFSWtwQnp4eFpab3hJSGlwYlQta19fbERXaDZaRXRuYjloT0EiLCJyZXF1ZXN0X2lkIjoiODZmNjVhMGE5MjIzMmViODEzNGMxMzgwZjQxMzNjNGIiLCJhdHRlbXB0X2lkIjoiYjdiNzJjOTIyYzEwYTUwNTRiNGRkYmZjNGM1ZmI1MDMiLCJyZXNlcnZhdGlvbl9pZCI6IjhlOTQ0MzkxY2Y1ZjU5ZTQ5NDBlM2VlODNkMGZhMjNmIiwiZmVuY2luZyI6MSwid29ya2VyIjp7Indvcmtlcl9pZCI6IjU2ODZjMWQ2ZGU2MjBmYzIzYTQ1MTQxZWI4NGU2NGQ1IiwiYm9vdF9pZCI6IjY2NThkMjY0NzY5MzZkMzU0ZmYxOTUyOTUwYjFkYTY5MjAzMTBhMTM3YmYzZWVkNmJkZjU1ZjgyM2IxYzQxYTciLCJlbmNyeXB0aW9uX2tleSI6IjMyNDg3ZGQ2MDhhNjk0MDg3MDI5YzlkZDNhMGFlNGYxMzFjMDdmZGRmYTg0NzI4MjM4OWU3MDYxYjg5Y2Y5MWUiLCJpZGVudGl0eV9rZXkiOiJlOTRhMzcxMTRiNzYzYWRiMmUzOWY1NWUxN2M3NGNhNDQzMTUwN2UxYjhjMjJhMDk5OThiNDQ2N2Y0MDIwMjEyIiwibW9kZWxfbWFuaWZlc3QiOiI3MGY0NTc0YmNlYzU4ZWNjNTNjNWUzMDY4MGVhZWQxYjI5NDIzZGUwMTNhZDc0MzQ3NDc4MTI1MmZlZmViNGZlIiwibG9naWNhbF9vcmlnaW4iOiJodHRwczovL2F4aW9tLXdvcmtlci5pbnZhbGlkOjg0NDMiLCJldmlkZW5jZV9wcm9maWxlIjoiYXhpb20tc25wLW52aWRpYS12MSIsImRlcGxveW1lbnRfZGlnZXN0IjoiMTRkYzc4YzA1NWFiMzE2ZWRkMDQzMDk4ZGU4YWE1YTU2ZGZjNzA0ZDhhNWUyMDQwMDU4ZjRjMmUxMjBkYjliMCJ9LCJncmFudF9qdGkiOiIyOGM1ZTY1Y2M1NGMzYmE5NmIzYTczNmMwYzQ3MzNiNSIsIm9wZXJhdGlvbiI6ImNoYXQiLCJsaW1pdHMiOnsiY29udGV4dF90b2tlbnMiOjgxOTIsIm91dHB1dF90b2tlbnMiOjc2OCwiaW5wdXRfYnl0ZXMiOjEwNDg1NzYsIm91dHB1dF9ieXRlcyI6MzM1NTQ0MzIsImltYWdlX3BpeGVscyI6MTA0ODU3NiwiaW1hZ2Vfc3RlcHMiOjgsImRlYWRsaW5lIjoxNzkzNjYzMTAwfX0sInN0YXR1cyI6InN1Y2NlZWRlZCIsInVzYWdlIjp7ImlucHV0X3Rva2VucyI6MjgsIm91dHB1dF90b2tlbnMiOjU5LCJpbWFnZV9waXhlbHMiOjAsImltYWdlX3N0ZXBzIjowLCJyZWFzb25pbmdfdG9rZW5zIjoxOH0sInByaWNlX3ZlcnNpb24iOiJwb29sLWZyZWUtcHJldmlldy12MSIsImNoYXJnZV9taWNyb3VzZCI6MH0",
+        "signature": "0cf96a24999b34712dec293e9c8d8cc99e34504bedf40b5c72575683c53d4d6ba0a8f3c74aec1c94d963661eb7a3485f7832698f41901c89c199d4f565b23d06"
+      },
+      "text": "\n\n```python\ndef add(a: int, b: int) -> int:\n    assert isinstance(a, int) and isinstance(b, int)\n    return a + b\n```",
+      "usage": {
+        "image_pixels": 0,
+        "image_steps": 0,
+        "input_tokens": 28,
+        "output_tokens": 59,
+        "reasoning_tokens": 18
+      },
+      "workload_binding_verified": true
+    }
+  },
+  "encrypted_image": {
+    "completed_at": "2026-11-02T23:43:52.369724+00:00",
+    "native_output": {
+      "authenticated_completion": true,
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "hardware_verified": true,
+      "image_bytes": 173282,
+      "reasoning": "",
+      "receipt": {
+        "payload": "eyJwcm90b2NvbCI6ImF4aW9tLXBvb2wtZTJlZS12MSIsImJpbmRpbmdfc2hhMjU2IjoiNTU1ZWMxZGJiMWQ3MzNjYTE2ZmU0ZmY2M2MzMmE1ZGQwZjE2YTdkMTk5MmY4YjM3ZWRhM2NkNTI3ZTc1YTVmMiIsInJlcXVlc3Rfd2lyZV9zaGEyNTYiOiIzNzRmMDZhODczNDVlZGU3NDM1OGU3NzhjYzVkMDA3ZmZlODAwNDI0M2ZmODg0YjZiNTZlNzc1NDQ2MWI1YmU1IiwicmVzcG9uc2VfcHJlZml4X3NoYTI1NiI6Ijc5ZDYyZDcyOTA5MGQzNzE0OTcyMjg1NGYyM2Q3MjJiMDljMTY4NjMwNjNhN2U2MjQ5YTMxYmUyNThmZjBkMGYiLCJiaW5kaW5nIjp7ImFjY291bnQiOiI5ZmM4ZWZiYTFhZWEzZTMzZjQxNDNjMGRhNDM2NDU5YSIsImFjY291bnRfc2Vzc2lvbiI6ImU0OGM5ZjE4YWIxZjM5Zjg3NDBlMzBmOWZhOGQ3MmJlIiwiY2xpZW50X2prdCI6IkpTbkhfOFpIRzJXTGZ4UldoVGswaTR4ZERwTE5hcmJVcGdJVzhzZC01NWMiLCJyZXF1ZXN0X2lkIjoiNWE3YjRiNWU0MWNhMDQ2OTQ5NmI5Y2Y4ZGRiOWJiNjIiLCJhdHRlbXB0X2lkIjoiMTU1NTRjOTU1NzZhYWRmNmFkZjBhZGY3MTQ4ZWNiYTMiLCJyZXNlcnZhdGlvbl9pZCI6IjZlOTQxMGEzOWM0NWY4Y2YwZTQwMjFiNWNkZTA2YTQyIiwiZmVuY2luZyI6MSwid29ya2VyIjp7Indvcmtlcl9pZCI6IjU2ODZjMWQ2ZGU2MjBmYzIzYTQ1MTQxZWI4NGU2NGQ1IiwiYm9vdF9pZCI6IjY2NThkMjY0NzY5MzZkMzU0ZmYxOTUyOTUwYjFkYTY5MjAzMTBhMTM3YmYzZWVkNmJkZjU1ZjgyM2IxYzQxYTciLCJlbmNyeXB0aW9uX2tleSI6IjMyNDg3ZGQ2MDhhNjk0MDg3MDI5YzlkZDNhMGFlNGYxMzFjMDdmZGRmYTg0NzI4MjM4OWU3MDYxYjg5Y2Y5MWUiLCJpZGVudGl0eV9rZXkiOiJlOTRhMzcxMTRiNzYzYWRiMmUzOWY1NWUxN2M3NGNhNDQzMTUwN2UxYjhjMjJhMDk5OThiNDQ2N2Y0MDIwMjEyIiwibW9kZWxfbWFuaWZlc3QiOiI3MGY0NTc0YmNlYzU4ZWNjNTNjNWUzMDY4MGVhZWQxYjI5NDIzZGUwMTNhZDc0MzQ3NDc4MTI1MmZlZmViNGZlIiwibG9naWNhbF9vcmlnaW4iOiJodHRwczovL2F4aW9tLXdvcmtlci5pbnZhbGlkOjg0NDMiLCJldmlkZW5jZV9wcm9maWxlIjoiYXhpb20tc25wLW52aWRpYS12MSIsImRlcGxveW1lbnRfZGlnZXN0IjoiMTRkYzc4YzA1NWFiMzE2ZWRkMDQzMDk4ZGU4YWE1YTU2ZGZjNzA0ZDhhNWUyMDQwMDU4ZjRjMmUxMjBkYjliMCJ9LCJncmFudF9qdGkiOiJhYmM2YjRkODk4NWMzNTg5NjkxYzVjMWNiNjQ4MzhjMSIsIm9wZXJhdGlvbiI6ImltYWdlIiwibGltaXRzIjp7ImNvbnRleHRfdG9rZW5zIjo4MTkyLCJvdXRwdXRfdG9rZW5zIjo3NjgsImlucHV0X2J5dGVzIjoxMDQ4NTc2LCJvdXRwdXRfYnl0ZXMiOjMzNTU0NDMyLCJpbWFnZV9waXhlbHMiOjEwNDg1NzYsImltYWdlX3N0ZXBzIjo4LCJkZWFkbGluZSI6MTc5MzY2MzIwNH19LCJzdGF0dXMiOiJzdWNjZWVkZWQiLCJ1c2FnZSI6eyJpbnB1dF90b2tlbnMiOjAsIm91dHB1dF90b2tlbnMiOjAsImltYWdlX3BpeGVscyI6MjYyMTQ0LCJpbWFnZV9zdGVwcyI6OH0sInByaWNlX3ZlcnNpb24iOiJwb29sLWZyZWUtcHJldmlldy12MSIsImNoYXJnZV9taWNyb3VzZCI6MH0",
+        "signature": "de37075cce20c2a7805d928aee24b15ae5bf5e7b4e51ef01b5c64ebfc448a452403c34c56312a26bb7f4fcbd2636a6726c557205effce35bc25bccd2e56de90e"
+      },
+      "text": "",
+      "usage": {
+        "image_pixels": 262144,
+        "image_steps": 8,
+        "input_tokens": 0,
+        "output_tokens": 0
+      },
+      "workload_binding_verified": true
+    },
+    "png_sha256": "1b59eb32e710fb83f0ddb716dec377de13194cad1ad7f9a3f6020f077984b6ab",
+    "png_bytes": 173282,
+    "width": 512,
+    "height": 512
+  },
+  "signed_release": {
+    "payload": "eyJib290Ijp7ImZpcm13YXJlX3NoYTI1NiI6ImZlYTE4NTViNmM5ODMzMjQyNDZlNmQzZmI2NjQyYmUyMDBjMGEzOGZkMTdiOTQ4ODRhNDUxMzBmZmIwYjNhODEiLCJndWVzdF9mZWF0dXJlcyI6MSwia2VybmVsX3NoYTI1NiI6IjlmNTVlZjcyNTMwNTVhOWNmNjhmOGEwNDMyM2M5M2RlYWQyZmNhNjE3Mzg2ZDg0MmZiZGU5Y2E3YjE3OGIyN2UiLCJ2Y3B1X3NpZyI6MTE1MzgxNzYsInZjcHVzIjozMH0sImJ1aWxkIjp7ImJhc2VfaW1hZ2UiOiJkb2NrZXIuaW8vbGlicmFyeS91YnVudHVAc2hhMjU2OjZhMDYxMTFjM2IwYTg2MDBmZWFkYjI3MGFlYzc3MWRjMjM5YmY0MDdiMjU2MjVmOTNmNDRhYjAwZTExZjRkM2MiLCJidWlsZGVyX2ltYWdlX3NoYTI1NiI6ImNhZjM5ZGQ1YjMwNWViOGM1MmY3ZTVmMzhjMDRhNjM4NjE4NzJiZGM0N2JjMjA1MzU3ZmE1OWZkYzUyNmRjYmEiLCJraW5kIjoibG9jYWwtb2NpIiwicmVjaXBlX3NoYTI1NiI6ImNlMWNiYmJlODhiZmI1Mjk1YjE3NzE4N2I5YzAwYjQzNTU0MDI1MGZlNDljNjRkNGFjOTBkNjIxYTM4MmU1OGEifSwiZW5naW5lX2NvbmZpZ19zaGEyNTYiOiJiMzUzZTRhNTc2NjU3NzM1NmQ3Yzk4OThkYmZlNjJkM2ZjMTZjMzllOWM5MzMzMTg4OTFjZTc2NjQzZDAyY2NjIiwiZ2VuZXJhdGlvbiI6NiwibW9kZWxfbWFuaWZlc3QiOiI3MGY0NTc0YmNlYzU4ZWNjNTNjNWUzMDY4MGVhZWQxYjI5NDIzZGUwMTNhZDc0MzQ3NDc4MTI1MmZlZmViNGZlIiwib3JpZ2luIjoiaHR0cHM6Ly9heGlvbS13b3JrZXIuaW52YWxpZDo4NDQzIiwicm9vdGZzIjp7ImRhdGFfYnl0ZXMiOjk2NzE5MjE2NjQsInJvb3RfaGFzaCI6IjU2MmJhN2Q5Yzk5YTIzNWMzMmIyMmEzZmMxMmJlMDNiMDgyOWM2NDFjMjE3OTM3M2E1ZTQ3MTljMGNiMWI4MWUiLCJzYWx0IjoiMDRiZjhkZDViNTU2MmVjYmNmNWUwNTA2MDNjNzMxODA1Y2E3Mzc0Yzc4NjUwZjU4MGU2YmNjNWMxNDg4OTA5NCJ9LCJzY2hlbWEiOiJheGlvbS1kaXJlY3QtcmVsZWFzZS12MSIsInNvdXJjZV9zaGEyNTYiOiI2MWU1ZjgxZDRhNDBkNGYzYTMyMWE2NDA1NjgxMjRiNTk3Y2U1YTRjMTVmNWViNGJkMGRlYjE1MWZmZDNiMTQxIiwid29ya2VyX2lkIjoiNTY4NmMxZDZkZTYyMGZjMjNhNDUxNDFlYjg0ZTY0ZDUifQ",
+    "signature": "78615e52c87df1552bbcce89dbdaad3a18f70592c0bee272f3b1393be955c54ebc6cb5f78e023af95de641f8a7de935e26f1150ab1c96a3260e905ee13f8d907"
+  },
+  "signed_policy": {
+    "payload": "eyJhbWQiOnsibWluaW11bV90Y2IiOnsiYm9vdGxvYWRlciI6MywiZm1jIjoxLCJtaWNyb2NvZGUiOjk4LCJzbnAiOjYsInRlZSI6Mn0sInByb2R1Y3QiOiJUdXJpbiIsInJvb3Rfc2hhMjU2IjoiMWYwODQxNjFhNDRiYjZkOTM3NzhhOTA0ODc3ZDQ4MTljYWZhNWQwNWVmNDE5M2IyZGVkOWRkOWM3M2RkM2Y2YSJ9LCJleHBpcmVzX2F0IjpudWxsLCJpc3N1ZWRfYXQiOjE3OTM2NjA1NTYsIm1pbmltdW1fZ2VuZXJhdGlvbiI6NiwibnZpZGlhX2FuY2hvcnMiOlsiMmRmODkwN2NmNGQ2YzI3N2I4NTVkNDA3ZWMxNzhhNjQ5OTMwYThlNzNmNzI5NGU4ZmNlNjZlNmVlMjdjNTE3NSIsIjM4ZTNkYWYzY2RiZDUyNDNiYjE1ZGQ3OTkzZWRjZGQ4M2E3MjM4Y2I2NzQ1Yjk4MGY4ZjNiZjBhMzFhMGQzNDMiXSwicmVsZWFzZXMiOlt7ImRlcGxveW1lbnRfZGlnZXN0IjoiMTRkYzc4YzA1NWFiMzE2ZWRkMDQzMDk4ZGU4YWE1YTU2ZGZjNzA0ZDhhNWUyMDQwMDU4ZjRjMmUxMjBkYjliMCIsIm1lYXN1cmVtZW50IjoiZTVjMTYxMGJjOTYwNWQ5YmM5MzY5ZmRiODEzMzE4ZWEyZThmMDdmNjg4MGUyOWJhZDlhMjVjMzczZWM4NzQ4NmY1ODAxOWI1M2VlNDI3MjIxNzcxOGM4MWJkNzhiY2YzIn1dLCJyZXZva2VkX2RlcGxveW1lbnRzIjpbIjA3M2U5NmM5MTE4MTRkYjk0NDc1YWE2YWQwNjJjYmI0MDI1ZGVlODU0ZDIyZjA2OGM3NDU4ZjdhMDliOGQ1ZDYiLCIyMDBkYjc1MDVlNDFmYzdlZmFhMTVlMjY4MGRlMzVkZjdjYTJkYmRiZmQ5MDYyM2U2M2U1NGI3YTIwMjA4NmNlIiwiMmE4N2MyNGFiOTQ5YTc5ZGZmNTc2Y2RlNjhmMTM5MzhiNWYyMWJjNGFjMTgxNmE1YzhhMjU0ZGZlYjU5ZTk1ZCIsIjU1OTJhYjY0NGY5ODEzYWU1ODg4MDhiY2FkZGRjOWNiYmQxMWZhZDk5MzliNDRjMGQzOGQ3M2UwYWUwNmJhNmUiLCI5MjFjZjRlZGM5YWI1OTEzODZhMGM0ZjUxMjdlMGJjMjVlNTQ3NjNiNTliOWE1NDUxYTcxYmE3YmU4NTU0ZTczIiwiYWJmMzRjZTM3Zjc2YjE5M2RkYWFjY2YxM2M1ZGJkYTU1NzllYjFkNmFiOGMxN2NhOGMzNWJlZmYzNWE3MjU0ZiJdLCJzY2hlbWEiOiJheGlvbS1kaXJlY3QtcG9saWN5LXYxIiwic2VxdWVuY2UiOjEwfQ",
+    "signature": "a5b20cc624d8b75d6f7a89c5239122be2275f4b8ffcd2943eb22832f606dd7a8eb62351405ae86592dbd3adb65d11cbe80f28718c6cde14ee620aa27b4ad4007"
+  },
+  "signed_boot_build_receipt": {
+    "payload": "eyJib290X2ZpbGVzIjp7ImJ1aWxkX2Jvb3QucHkiOiJmNzk4YWU2ZTk3NDEzOWE4ODFlYTdkZjc0YTU4ZWRiYmExMmM1MWZjMTNiMTRlYTY3NmJmOTRmYjEwNTY1NTU3IiwiaW5pdCI6ImU2NWU1MTgzZjNmZWJhYzdjN2UzMmQ3MDYwODUwYzA5ZmE5MGI1NDExNDY2YTJhYTIyYTYzOGZkY2VjMmFkZDMifSwiYm9vdF9zb3VyY2Vfc2hhMjU2IjoiNjFlNWY4MWQ0YTQwZDRmM2EzMjFhNjQwNTY4MTI0YjU5N2NlNWE0YzE1ZjVlYjRiZDBkZWIxNTFmZmQzYjE0MSIsImJ1aWxkZXJfaW1hZ2UiOiJzaGEyNTY6Y2FmMzlkZDViMzA1ZWI4YzUyZjdlNWYzOGMwNGE2Mzg2MTg3MmJkYzQ3YmMyMDUzNTdmYTU5ZmRjNTI2ZGNiYSIsImNvbW1hbmRfbGluZV9zaGEyNTYiOiI2ZDgxY2EwNmY1NjkwYWY1NDAyYjIwMzQ0ZDhhN2I2MWYxMzJkODE1ZmJjMTYwMzdkNTZmMjAzZDhkNzg5ZTk5IiwiZGVwbG95bWVudF9kaWdlc3QiOiIxNGRjNzhjMDU1YWIzMTZlZGQwNDMwOThkZThhYTVhNTZkZmM3MDRkOGE1ZTIwNDAwNThmNGMyZTEyMGRiOWIwIiwiZmlybXdhcmVfc2hhMjU2IjoiZmVhMTg1NWI2Yzk4MzMyNDI0NmU2ZDNmYjY2NDJiZTIwMGMwYTM4ZmQxN2I5NDg4NGE0NTEzMGZmYjBiM2E4MSIsImd1ZXN0X2ZlYXR1cmVzIjoxLCJpbml0cmRfc2hhMjU2IjoiZDkyMGY0OGNkODhlZDM3YWY5OTBmNDNiOGY1YzcyZDA5NDgxZWU1YWIyZTVlNzE4YjI2OGYxZDc4YmZjZDZiOSIsImtlcm5lbF9zaGEyNTYiOiI5ZjU1ZWY3MjUzMDU1YTljZjY4ZjhhMDQzMjNjOTNkZWFkMmZjYTYxNzM4NmQ4NDJmYmRlOWNhN2IxNzhiMjdlIiwibWVhc3VyZW1lbnQiOiJlNWMxNjEwYmM5NjA1ZDliYzkzNjlmZGI4MTMzMThlYTJlOGYwN2Y2ODgwZTI5YmFkOWEyNWMzNzNlYzg3NDg2ZjU4MDE5YjUzZWU0MjcyMjE3NzE4YzgxYmQ3OGJjZjMiLCJyb290X3NvdXJjZV9zaGEyNTYiOiI2MWU1ZjgxZDRhNDBkNGYzYTMyMWE2NDA1NjgxMjRiNTk3Y2U1YTRjMTVmNWViNGJkMGRlYjE1MWZmZDNiMTQxIiwic2NoZW1hIjoiYXhpb20tZGlyZWN0LWJvb3QtYnVpbGQtdjEiLCJ2Y3B1X3NpZyI6MTE1MzgxNzYsInZjcHVzIjozMH0",
+    "signature": "a51c3d8ca4b6f535d71a5ba5b6fe7ea6b29e8ab7a105f36d0b0b52f0ec259d32685b61efe6d55aff1258ca93018ee46fc6b1b1d8d4c69d7a48816d82496c420d"
+  },
+  "validation": {
+    "python_direct_tests": 58,
+    "admission_retry_rust_tests": 3,
+    "release_client_build": true,
+    "rustfmt": true,
+    "affected_example_clippy": true,
+    "native_rustls_tls_handshake": {
+      "runtime_tls_rustls_handshake": true,
+      "wrong_pin_rejected": true,
+      "certificate_not_after_utc": "9999-12-31T23:59:59+00:00",
+      "source": "current runtime.tls_context"
+    },
+    "live_tls_hostname_and_cpu_bound_pin_checked": true,
+    "archived_release_policy_and_receipt_signatures_checked": true,
+    "png_digest_checked": true,
+    "signed_qa_sequence_reuse_rejected_before_build": true
+  },
+  "admission_behavior": {
+    "pre_dispatch_rejections_observed": true,
+    "same_native_certificate_verified_and_accepted_when_reposted": true,
+    "underlying_guest_rejection_cause_established": false,
+    "operator_lease_attempt_limit": 3,
+    "retry_delays_seconds": [
+      1,
+      2
+    ],
+    "only_http_403_admission_retried": true,
+    "each_guest_attempt_repeats_full_checks": true,
+    "inference_request_constructed_only_after_admission": true,
+    "inference_automatically_replayed": false,
+    "real_text_and_image_passed_after_client_update": true
+  },
+  "native_builder": {
+    "Architecture": "x86_64",
+    "OSType": "linux",
+    "NCPU": 32,
+    "MemTotal": 67079966720,
+    "SecurityOptions": [
+      "name=seccomp,profile=builtin",
+      "name=rootless",
+      "name=cgroupns"
+    ],
+    "Driver": "overlay2",
+    "ServerVersion": "29.9.2",
+    "wrapper": "/home/builder/.local/share/axiom-native-builder/axiom-docker",
+    "pinned_ubuntu_container_native_architecture": "x86_64",
+    "pinned_ubuntu_image": "docker.io/library/ubuntu@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c",
+    "smoke_container_removed": true,
+    "cached_images": [
+      {
+        "Id": "sha256:caf39dd5b305eb8c52f7e5f38c04a63861872bdc47bc205357fa59fdc526dcba",
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 25653465507,
+        "RepoTags": [
+          "axiom-direct-trusted-builder:workload"
+        ]
+      },
+      {
+        "Id": "sha256:b1716a52670bd595962cc94b2d43c3f71705915b9d7a5ff14b1d171852c92e1e",
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 2114325118,
+        "RepoTags": [
+          "axiom-direct-worker-builder:workload"
+        ]
+      }
+    ],
+    "running_containers": [],
+    "install_receipt": {
+      "docker_version": "29.9.2",
+      "architecture": "x86_64",
+      "rootless": true,
+      "artifacts": [
+        {
+          "url": "https://download.docker.com/linux/static/stable/x86_64/docker-29.9.2.tgz",
+          "sha256": "9ac225999fd5e863f7694c728ef23d480616b1e5639328fa309befd4243d69eb",
+          "bytes": 86374273
+        },
+        {
+          "url": "https://download.docker.com/linux/static/stable/x86_64/docker-rootless-extras-29.9.2.tgz",
+          "sha256": "f2663b230a7afc13dea88fc589685331d01f5f3fc458b92ab40e2388db452ed2",
+          "bytes": 12013420
+        }
+      ]
+    },
+    "network_helper_receipt": {
+      "version": "v1.3.7",
+      "url": "https://github.com/rootless-containers/slirp4netns/releases/download/v1.3.7/slirp4netns-x86_64",
+      "sha256": "1c177694fe6bf299debfd8ff601a2ee3c4f7554d9983acdf1f854a6b34d53e70",
+      "verified_against": "GitHub release asset digest",
+      "bytes": 2391416
+    },
+    "service_state_after_validation": "inactive",
+    "signing_keys_transferred": false,
+    "container_owned_storage_resumption_verified": true,
+    "local_independent_measurement_verified": true,
+    "qa_policy_sequence": 11,
+    "qa_policy_uploaded": false,
+    "qa_boot_activated": false,
+    "next_production_sequence_minimum": 12
+  },
+  "provider_operations": {
+    "recorded_at_unix": 1793663170,
+    "active_instance_count": 1,
+    "current_instance": {
+      "id": "a4ff5f03-e65d-4dbb-9162-e51531bad6ca",
+      "ip": "203.0.113.10",
+      "status": "running",
+      "instance_type": "1RTXPRO6000.30V.CC",
+      "location": "FIN-03",
+      "is_spot": false,
+      "price_per_hour": 2.7244,
+      "os_volume_id": "b50c1a91-b801-40d8-957d-efd4e48a5dba",
+      "volume_ids": [
+        "b50c1a91-b801-40d8-957d-efd4e48a5dba"
+      ]
+    },
+    "preserved_disks": [
+      {
+        "id": "4de9692e-bd7e-4ec6-b7ba-5e42edee6945",
+        "name": "OS-gMhAikn3",
+        "size": 70,
+        "status": "detached",
+        "instance_id": null
+      },
+      {
+        "id": "cf1fa30d-9d6c-44dd-b65c-d6265a4c7a72",
+        "name": "Volume-6pQPygEV",
+        "size": 100,
+        "status": "detached",
+        "instance_id": null
+      },
+      {
+        "id": "185bf2dc-57e6-476c-b4c8-ed2ade85569e",
+        "name": "axiom-repaired-boot-20261102",
+        "size": 70,
+        "status": "detached",
+        "instance_id": null
+      }
+    ],
+    "balance": {
+      "amount": 159.26604,
+      "currency": "usd"
+    }
+  },
+  "limits": {
+    "mode": "single-worker free operator",
+    "paid_grants": false,
+    "existing_application_ui_and_account_routing_cut_over": false,
+    "max_sequences": 4,
+    "token_budget": 65536,
+    "max_context_tokens": 32768
+  },
+  "snapshot_note": "Archived worker proofs and receipts are historical. Each new request obtains fresh evidence automatically; permanent approval is the signed policy expires_at:null field. No credentials or private keys are included."
+}

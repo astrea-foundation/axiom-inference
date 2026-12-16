@@ -1,0 +1,64 @@
+{
+  "issuer": "https://api-dev.example.com",
+  "signing_key_file": "/run/secrets/pool-issuer.hex",
+  "publisher_key": "REPLACE_WITH_FIRST_PARTY_RELEASE_PUBLIC_KEY_HEX",
+  "minimum_policy_sequence": 1,
+  "minimum_gateway_policy_sequence": 1,
+  "worker_verifier": {
+    "path": "/usr/local/bin/axiom-pool-verify",
+    "sha256": "REPLACE_WITH_INSTALLED_LINUX_VERIFIER_SHA256"
+  },
+  "gateway_verifier": {
+    "path": "/usr/local/bin/axiom-gateway-verify",
+    "sha256": "REPLACE_WITH_INSTALLED_LINUX_GATEWAY_VERIFIER_SHA256"
+  },
+  "worker_policy_file": "/opt/axiom/releases/worker-policy.json",
+  "worker_manifests_dir": "/opt/axiom/releases/workers",
+  "gateway_policy_file": "/opt/axiom/releases/gateway-policy.json",
+  "gateway_manifests_dir": "/opt/axiom/releases/gateways",
+  "browser_origins": [
+    "https://app-dev.example.com"
+  ],
+  "models": [
+    {
+      "model_manifest": "REPLACE_WITH_MODEL_BUNDLE_SHA256",
+      "label": "Qwen3.8 27B + Qwen Image preview",
+      "operations": [
+        "chat",
+        "image"
+      ],
+      "context_tokens": 32768,
+      "output_tokens": 4096,
+      "prices": {
+        "chat": {
+          "version": "staging-example-1",
+          "currency": "USD",
+          "input_microusd_per_million": 250000,
+          "cached_input_microusd_per_million": 50000,
+          "output_microusd_per_million": 1000000,
+          "image_microusd_per_megapixel_step": 0,
+          "request_microusd": 0
+        },
+        "image": {
+          "version": "staging-image-example-1",
+          "currency": "USD",
+          "input_microusd_per_million": 0,
+          "cached_input_microusd_per_million": 0,
+          "output_microusd_per_million": 0,
+          "image_microusd_per_megapixel_step": 500,
+          "request_microusd": 0
+        }
+      }
+    }
+  ],
+  "workers": [
+    {
+      "worker_id": "11111111111111111111111111111111",
+      "endpoint": "https://worker-dev.example.com",
+      "model_manifest": "REPLACE_WITH_MODEL_BUNDLE_SHA256",
+      "max_sequences": 4,
+      "token_budget": 65536,
+      "image_enabled": true
+    }
+  ]
+}

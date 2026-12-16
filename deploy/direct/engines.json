@@ -1,0 +1,27 @@
+{
+  "llm": [
+    "/opt/axiom/vllm/bin/python", "-m", "vllm.entrypoints.openai.api_server",
+    "--model", "/models/llm", "--served-model-name", "Qwen3.8-27B-Uncensored",
+    "--host", "127.0.0.1", "--port", "10101", "--gpu-memory-utilization", "0.70",
+    "--dtype", "bfloat16", "--linear-backend", "marlin", "--kv-cache-dtype", "auto",
+    "--kv-cache-memory-bytes", "12884901888", "--max-model-len", "32768",
+    "--max-num-seqs", "4", "--max-num-batched-tokens", "2048",
+    "--no-enable-prefix-caching", "--enable-request-id-headers",
+    "--limit-mm-per-prompt", "{\"image\":{\"count\":32768,\"width\":1024,\"height\":1024},\"video\":0}",
+    "--mm-processor-kwargs", "{\"size\":{\"longest_edge\":1048576,\"shortest_edge\":65536}}",
+    "--mm-processor-cache-gb", "0", "--no-enable-log-requests", "--no-enable-log-outputs",
+    "--enable-prompt-tokens-details", "--enable-auto-tool-choice", "--tool-call-parser", "qwen3_xml",
+    "--reasoning-parser", "qwen3", "--default-chat-template-kwargs", "{\"reasoning_effort\":\"medium\"}",
+    "--no-enforce-eager"
+  ],
+  "image": ["/opt/axiom/comfy/bin/python", "-m", "axiom_direct.comfy_engine"],
+  "environment": {
+    "HF_HUB_OFFLINE": "1", "HF_HUB_DISABLE_TELEMETRY": "1", "DO_NOT_TRACK": "1",
+    "TOKENIZERS_PARALLELISM": "false", "FLASHINFER_NO_DOWNLOAD": "1",
+    "VLLM_USE_V2_MODEL_RUNNER": "0", "FLASHINFER_CUDA_ARCH_LIST": "12.0a",
+    "OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1",
+    "PYTHONPATH": "/opt/axiom", "HF_HOME": "/run/axiom-cache/huggingface",
+    "TORCH_HOME": "/run/axiom-cache/torch", "TRITON_CACHE_DIR": "/run/axiom-cache/triton",
+    "XDG_CACHE_HOME": "/run/axiom-cache", "VLLM_CACHE_ROOT": "/run/axiom-cache/vllm"
+  }
+}

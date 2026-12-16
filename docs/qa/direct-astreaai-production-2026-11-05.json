@@ -1,0 +1,353 @@
+{
+  "date": "2026-11-05",
+  "scope": "Production browser, accounts, confidential GPU and published signed Desktop 0.1.17",
+  "browser_url": "https://auth.axiom.stream/chat/",
+  "runtime_source_revision": "70909982dc978035ffd120c5c47aba6cc9f9f127",
+  "generation": 13,
+  "permanent_policy_sequence": 20,
+  "policy_expires_at": null,
+  "deployment_digest": "8153d3ba60fa14e3491a7f2d74d054b4f3c4f63bdf883ee1cc801300e7cde5ba",
+  "measurement": "af8aefb820d790ed0ae4a3a30ddc337b1139512e8218966eb9d15d9516aa14ab00d7ab93b5fbbfccd10fd05a12383527",
+  "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+  "worker_origin": "https://worker.axiom.stream:8443",
+  "controller_origin": "https://api.axiom.stream",
+  "thinking": "On, medium",
+  "context_tokens": 32768,
+  "output_tokens": 4096,
+  "fresh_independent_worker_verification": {
+    "independent_frozen_verifier_passed": true,
+    "generation": 13,
+    "policy_sequence": 20,
+    "capabilities": [
+      "chat",
+      "image",
+      "tools",
+      "vision"
+    ],
+    "duration_ms": 822
+  },
+  "gateway": {
+    "fresh_challenge_verified": true,
+    "candidate_port": 443,
+    "expected_production_origin": "https://axiom-gateway.axiomai.containers.tinfoil.dev",
+    "source_revision": "e3586ae4536fffe7938c1128ae47098d66533390",
+    "config_digest": "5fbc95ed09176b907e064a0a3a51cfcc57ea1a165778a951c708ebafcca259bf",
+    "generation": 3,
+    "policy_sequence": 123,
+    "verified_at": 1793928599,
+    "evidence_expires_at": 1793928839,
+    "policy_expires_at": 1794010518,
+    "no_user_credential_or_content_sent": true,
+    "release": "v0.1.3",
+    "sdk_version": "0.2.5",
+    "sdk_source_revision": "81b9cefefa55c4dba7c089aa9fa62204ff71bf69",
+    "sdk_archive_sha256": "bac9fd50a349aa9fd5de4ff06f4c7166c4891d22d5d403d655d4a102e91c070e"
+  },
+  "backend": {
+    "source_revision": "bb40f36784d2c6ef3e94adc2f75f8e2e51baf8ea",
+    "image_id": "sha256:e28b862ed2deecc85cd1f0a927442e5bb8009e899620cb5f99176a9468011625",
+    "health": "healthy",
+    "previous_image": "sha256:f9c5812658590dc71560db8dbc684cf86e4b0f73691e5a269f2116a01672b36e",
+    "drained_active_executions": 0,
+    "drained_unexpired_reservations": 0,
+    "worker_active": true,
+    "restart": "unless-stopped",
+    "completed_at": 1793886409
+  },
+  "account_qualification_after_backend_replacement": {
+    "concurrent_account_chats_verified": 2,
+    "other_account_usage_records": 0,
+    "foreign_status_http": 409,
+    "foreign_receipt_http": 409,
+    "duplicate_receipt_no_extra_debit": true,
+    "zero_credit_reservation_http": 402,
+    "timings": {
+      "p": {
+        "total_ms": 26809,
+        "direct": {
+          "admission_ms": 605,
+          "admission_reused": false,
+          "first_frame_ms": 3201,
+          "first_reasoning_ms": null,
+          "first_text_ms": 26221,
+          "proof_reused": false,
+          "total_ms": 26578,
+          "verification_ms": 2000
+        }
+      },
+      "q": {
+        "total_ms": 27058,
+        "direct": {
+          "admission_ms": 477,
+          "admission_reused": false,
+          "first_frame_ms": 3342,
+          "first_reasoning_ms": null,
+          "first_text_ms": 26554,
+          "proof_reused": false,
+          "total_ms": 26902,
+          "verification_ms": 2000
+        }
+      }
+    }
+  },
+  "capacity_qualification": {
+    "metadata_only_reservations_admitted": 12,
+    "overflow": {
+      "http": 429,
+      "retry_after": "2"
+    },
+    "cancelled": 12,
+    "model_inputs_dispatched": 0,
+    "balances_unchanged": true,
+    "execution_slots": 4,
+    "aggregate_reserved_tokens": 65536,
+    "waiting_requests": 8,
+    "queue_timeout_seconds": 30,
+    "simultaneous_images": 1
+  },
+  "browser_image_path": {
+    "references": 5,
+    "width": 1536,
+    "height": 1536,
+    "reference_order_preserved": true,
+    "decoded_and_displayed": true,
+    "save_and_viewer_verified": true,
+    "assistant_view_image_verified": true,
+    "regeneration_preserves_prompt_references_order_and_dimensions": true,
+    "javascript_errors": 0,
+    "signed_input_image_pixels": 81920,
+    "signed_output_image_pixels": 2359296,
+    "signed_image_steps": 8,
+    "charge_microusd_per_image": 8000,
+    "price_version": "astreaai-image-20261105-v1"
+  },
+  "recovery": {
+    "watchdog_active_and_enabled": true,
+    "production_origin_and_policy_pinned": true,
+    "maintenance_removed_after_verification": true,
+    "healthy_after_backend_replacement": true,
+    "prior_actual_power_off_record": "direct-verda-capacity-recovery-2026-11-04.json",
+    "temporary_builder_and_tunnel_stopped": true
+  },
+  "desktop": {
+    "version": "0.1.17",
+    "canonical_client_revision": "c159f3b0a39fac7ca0759ef6b2ee3bd8785e3b95",
+    "native_request_identity_preserved": true,
+    "live_observe_mode_runs": 3,
+    "latency_ms": [
+      34147,
+      11319,
+      8705
+    ],
+    "tool_calls_per_run": [
+      1,
+      1,
+      1
+    ],
+    "synthetic_workspace_unchanged": true,
+    "signed_publication_status": "published; signed public feed, complete installer matrix and actual bundled Mac production completion verified",
+    "candidate_revision": "7c41a12b31d42aefe4f21896864a166f0d087b3a",
+    "previous_live_qualification_revision": "c89ff256632763752e2a443f5955c8ceb2adfd0a",
+    "superseded_candidate": {
+      "version": "0.1.16",
+      "reason": "installer could not resolve workspace-relative verifier path; unpublished"
+    },
+    "source_revision": "7c41a12b31d42aefe4f21896864a166f0d087b3a",
+    "live_gate": {
+      "release_run": 42116622051,
+      "revision": "7c41a12b31d42aefe4f21896864a166f0d087b3a",
+      "job": 127557856586,
+      "platform": "Linux x64",
+      "bundled_frozen_verifier": true,
+      "production_live_gate": "passed",
+      "summary": "runs=3 latency_ms=[34147, 11319, 8705] tool_calls=[1, 1, 1]"
+    },
+    "assembly_tag": "v0.1.17-packaging.3",
+    "assembly_source_revision": "9cf0158dac190c3987e087f28a7c5e1ec02a91ce",
+    "assembly_run": "https://github.com/astrea-foundation/axiom-desktop/actions/runs/42137469571",
+    "platform_publication_run": "https://github.com/astrea-foundation/axiom-platform/actions/runs/42140237476",
+    "publisher_checkout_revision": "188990845236f2303676cbf980dfc83ca46f8e9b",
+    "publisher_mirror_and_channel_verification": {
+      "version": "0.1.17",
+      "revision": "7c41a12b31d42aefe4f21896864a166f0d087b3a",
+      "publisherRevision": "188990845236f2303676cbf980dfc83ca46f8e9b",
+      "cdn": true,
+      "github": true,
+      "website": true,
+      "channel": true
+    },
+    "actual_signed_mac_package": {
+      "version": "0.1.17",
+      "revision": "7c41a12b31d42aefe4f21896864a166f0d087b3a",
+      "package_sha256": "7d29ad25ff158028edd528ee29bb06686b1ba3db5e71cd88d8cea81713fc5525",
+      "manifest_signature_verified": true,
+      "pkg_signature_checked": true,
+      "bundled_cli_and_verifier_codesign_valid": true,
+      "automatic_installed_configuration_discovery": true,
+      "external_operator_configuration_used": false,
+      "python_installation_required": false,
+      "production_native_encrypted_completion": true,
+      "synthetic_fixture_marker_correct": true,
+      "synthetic_fixture_unchanged": true,
+      "isolated_config_and_data_roots": true,
+      "duration_ms": 10867,
+      "read_file_tool_calls": 1,
+      "installer_signing_identity": "Developer ID Installer: Astrea Labs, Inc.",
+      "local_execution_architecture": "arm64",
+      "verified_at": "2026-11-06T00:54:42.768384+00:00"
+    },
+    "retained_input_packaging_regression": {
+      "actual_electron_universal_merger": true,
+      "actual_retained_runtime_inputs": true,
+      "exact_native_receipts_verified": true,
+      "native_revision": "7c41a12b31d42aefe4f21896864a166f0d087b3a",
+      "original_nested_plist_mutation_reproduced": true,
+      "mutated_plist": "runtime/_internal/Python.framework/Versions/3.12/Resources/Info.plist",
+      "thin_universal_apps_have_no_frozen_runtimes": true,
+      "final_hook_copies_original_inventoried_bytes": true,
+      "both_direct_architectures_preserved": true,
+      "combined_chutes_runtime_preserved": true,
+      "real_native_cli_and_proxy_universal": true,
+      "merged_cli_version": "0.1.17",
+      "license_generation_stubbed": true,
+      "signing_and_hardware_not_claimed_by_this_fixture": true
+    },
+    "installed_mac_desktop_launch_architectures": [
+      "x64",
+      "arm64"
+    ],
+    "installed_windows_acceptance": {
+      "architectures": [
+        "x64",
+        "arm64"
+      ],
+      "retained_signed_bytes_from_release_run": 42116622051
+    },
+    "public_update": {
+      "version": "0.1.17",
+      "revision": "7c41a12b31d42aefe4f21896864a166f0d087b3a",
+      "signature_verified": true,
+      "complete_installer_matrix": true,
+      "manifest_sha256": "de4983867faae73c6ab78a8baeae2b973d776f383b5f4b7cd3e229bb80d28104",
+      "sequence": 1793891513,
+      "verified_at": "2026-11-06T01:27:35.826Z",
+      "files": [
+        {
+          "name": "Axiom-0.1.17-linux-amd64.deb",
+          "product": "desktop",
+          "platform": "linux",
+          "arch": "x64",
+          "bytes": 166643144,
+          "sha256": "26756ed30faee6412047feabfbe894ba7e56c5ef8f8f0c3eb78d6ffa143ede2f",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/Axiom-0.1.17-linux-amd64.deb"
+        },
+        {
+          "name": "Axiom-0.1.17-linux-x86_64.AppImage",
+          "product": "desktop",
+          "platform": "linux",
+          "arch": "x64",
+          "bytes": 190600354,
+          "sha256": "a51f3c3c35a6661ef54eb6cec18ecae441f5f325e85c1ea3c021a466be1b423d",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/Axiom-0.1.17-linux-x86_64.AppImage"
+        },
+        {
+          "name": "Axiom-0.1.17-mac-universal.pkg",
+          "product": "desktop",
+          "platform": "mac",
+          "arch": "universal",
+          "bytes": 318870952,
+          "sha256": "7d29ad25ff158028edd528ee29bb06686b1ba3db5e71cd88d8cea81713fc5525",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/Axiom-0.1.17-mac-universal.pkg"
+        },
+        {
+          "name": "Axiom-0.1.17-win-universal.exe",
+          "product": "desktop",
+          "platform": "win",
+          "arch": "universal",
+          "bytes": 304226104,
+          "sha256": "8992c8d066d9f69ca1fc4dabe90ca85ed3a618868b7e09e03980351e51c4c8e6",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/Axiom-0.1.17-win-universal.exe"
+        },
+        {
+          "name": "axiom-desktop-0.1.17-x64.pkg.tar.xz",
+          "product": "desktop",
+          "platform": "linux",
+          "arch": "x64",
+          "bytes": 151652004,
+          "sha256": "17940398a86c962fb9d66201e753ee11bffcae976701c77d07558966206bb46b",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/axiom-desktop-0.1.17-x64.pkg.tar.xz"
+        },
+        {
+          "name": "AxiomCLI-0.1.17-linux-x64.sh",
+          "product": "cli",
+          "platform": "linux",
+          "arch": "x64",
+          "bytes": 128594266,
+          "sha256": "7d3850b757c56529facc06a55dbd0529a7648a5a263b1fec117cefc8d364e0b6",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/AxiomCLI-0.1.17-linux-x64.sh"
+        },
+        {
+          "name": "AxiomCLI-0.1.17-mac-universal.pkg",
+          "product": "cli",
+          "platform": "mac",
+          "arch": "universal",
+          "bytes": 120907397,
+          "sha256": "e6bf0fe01f987e06648586ed63e9216a8bbf8853c739c485cf55acde6a58b330",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/AxiomCLI-0.1.17-mac-universal.pkg"
+        },
+        {
+          "name": "AxiomCLI-0.1.17-win-universal.exe",
+          "product": "cli",
+          "platform": "win",
+          "arch": "universal",
+          "bytes": 61732224,
+          "sha256": "03de447855a4225fa0c9a360399bfd0226649f28f58346d27adb68ce13dcecf5",
+          "http": 200,
+          "url": "https://cdn.axiom.stream/downloads/0.1.17/AxiomCLI-0.1.17-win-universal.exe"
+        }
+      ]
+    },
+    "exact_source_ci": "https://github.com/astrea-foundation/axiom-desktop/actions/runs/42052511970",
+    "publisher_retry_scope": "Only failed publication job rerun after qualified multipart uploader promotion; successful installed Mac acceptance retained.",
+    "large_installer_upload": {
+      "multipart": true,
+      "publisher_revision": "188990845236f2303676cbf980dfc83ca46f8e9b",
+      "part_mib": 32,
+      "parallel_parts": 2,
+      "new_permanent_credentials_created": false,
+      "full_public_sha256_verified": true
+    }
+  },
+  "privacy": {
+    "only_new_synthetic_accounts_and_test_profiles_used": true,
+    "existing_user_chats_not_read": true,
+    "private_issuer_and_publisher_keys_not_distributed_to_gpu_or_clients": true
+  },
+  "limitations": [
+    "Sustained customer throughput has not been established by this bounded qualification burst.",
+    "One GPU cannot serve through a complete VM recovery; warm redundant capacity remains separate work.",
+    "The shared GPU now serves production; its previous staging enrollment was drained and disabled.",
+    "A permanent release policy retains fresh evidence and authenticated completion requirements.",
+    "Interactive native sign-in, account switching, all image interactions and data-preserving upgrades on every supported OS remain outside the enumerated installed-package checks."
+  ],
+  "release_completed_at": "2026-11-06T01:30:32.983242+00:00",
+  "final_health": {
+    "verified_at": 1793928600,
+    "backend": "healthy",
+    "backend_restart": "unless-stopped",
+    "backend_image": "sha256:e28b862ed2deecc85cd1f0a927442e5bb8009e899620cb5f99176a9468011625",
+    "external_watchdog": "active and enabled",
+    "linger": true,
+    "public_http": {
+      "browser": 200,
+      "downloads": 200
+    }
+  }
+}

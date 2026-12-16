@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "4d92d5538253ab36e6a73b056cce5f697950f4303cb9e6686a3198d0ea13f9e8": {
+      "artifact_urls": [
+        "https://models.example.com/objects/4d92d5538253ab36e6a73b056cce5f697950f4303cb9e6686a3198d0ea13f9e8"
+      ]
+    },
+    "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f": {
+      "repository": "example-org/example-repo",
+      "revision": "0000000000000000000000000000000000000000",
+      "filename": "text_encoders/example.safetensors"
+    }
+  }
+}

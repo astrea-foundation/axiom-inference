@@ -1,0 +1,183 @@
+{
+  "schema": "axiom-direct-production-qualification-v1",
+  "date": "2026-11-16",
+  "status": "activated-and-verified",
+  "qualified_at": "2026-11-16T13:27:30.138Z",
+  "scope": {
+    "production_services": true,
+    "new_desktop_or_cli_release": false
+  },
+  "worker": {
+    "source_revision": "ba2e6e4d3a9f9c9256c674eb667193b435191441",
+    "source_sha256": "43bd217fb1f00e33a9cd63b3e6eee70f358f586d4f710527b945b342f20322bb",
+    "generation": 17,
+    "policy_sequence": 24,
+    "policy_expires_at": null,
+    "deployment_digest": "aaa59ec94b2634132b069292f194a837b39ee68ddfdbaf0b9e6b9873e2880d0a",
+    "snp_measurement": "2d7d45626b9cf0594559654a8defb4ff442a8d3a8dee6ad1e6315e176c8b9e59e69987bf3ad4dce39d3b78af9bc6e25c",
+    "root_hash": "5a6fb993aa3cde349fb2892710c923e2c306dd8008cacf8aeca35115e925dfa8",
+    "accepted_identity": {
+      "boot_id": "f3ddaee40c4d6e35695b0730425228fa747192f336496a6612923ba8e20ff8bd",
+      "deployment_digest": "aaa59ec94b2634132b069292f194a837b39ee68ddfdbaf0b9e6b9873e2880d0a",
+      "encryption_key": "b52e3e27d624e9c5663c8ee4c2642d7c23e5d0f02325ab1002b6e0f4cf2cf459",
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "identity_key": "0ffe772d96e2fb3f25f5ef88970954dae4cf3afa596c1636322b788944214c79",
+      "logical_origin": "https://worker.axiom.stream:8443",
+      "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+      "worker_id": "5686c1d6de620fc23a45141eb84e64d5"
+    },
+    "hardware_verified": true,
+    "workload_binding_verified": true,
+    "live_request_checks": [
+      {
+        "id": "cpu_tee",
+        "label": "AMD SEV-SNP",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "nvidia_gpu",
+        "label": "NVIDIA confidential GPU",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "worker_binding",
+        "label": "Measured workload and worker keys",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "model_binding",
+        "label": "Verified model inventory",
+        "status": "verified",
+        "passed": true
+      },
+      {
+        "id": "tls_binding",
+        "label": "CPU-bound TLS certificate",
+        "status": "verified",
+        "passed": true
+      }
+    ],
+    "provider_start_to_observed_endpoint_seconds": 588
+  },
+  "controllers": [
+    {
+      "environment": "production",
+      "backend_healthy": true,
+      "image": "sha256:087730c13e172259d905b347e1a143a4e9ccbb9c76449d867427c821d7cdc74d",
+      "boot_id": "f3ddaee40c4d6e35695b0730425228fa747192f336496a6612923ba8e20ff8bd",
+      "renewed_lease_expires_at": 1794836007,
+      "image_enabled": true
+    },
+    {
+      "environment": "staging",
+      "backend_healthy": true,
+      "image": "sha256:498a2e677bd289c60b75a8cd7de563c876804fc627edf6347c1ff16ba56ee784",
+      "boot_id": "f3ddaee40c4d6e35695b0730425228fa747192f336496a6612923ba8e20ff8bd",
+      "renewed_lease_expires_at": 1794836007,
+      "image_enabled": true
+    }
+  ],
+  "gateway": {
+    "version": "v0.1.12",
+    "generation": 11,
+    "source_revision": "b86991a578b5022e44c87590c4473fd3f6e42a90",
+    "configuration_digest": "9caf3b4180a0dc798177b34859a580249b3ff2e9ce78cd6e83f2946576dedeb6",
+    "image_digest": "sha256:b57d1d3815364097992413dbdd6b62d810eb28e57c4380155ffd958c41b2a48b",
+    "origin": "https://axiom-gateway.axiomai.containers.tinfoil.dev"
+  },
+  "encrypted_chat": {
+    "authenticated_completion": true,
+    "settled": true,
+    "request_id": "6b905be389c1407dadc894516ef52316",
+    "input_tokens": "17",
+    "output_tokens": "18",
+    "cost_microusd": "32",
+    "same_boot_as_independent_verification": true
+  },
+  "encrypted_image": {
+    "authenticated_completion": true,
+    "settled": true,
+    "request_id": "0deb1e02f77b937508203581d73453e0",
+    "width": 2048,
+    "height": 2048,
+    "bytes": 10554970,
+    "sha256": "d2a87d93bd022807a6ee03d782df76a518ee51943f51d45f11bf4d2b6fc95484",
+    "seconds": 16.774,
+    "image_steps": "8",
+    "cost_microusd": "8000",
+    "progress": [
+      {
+        "stage": "queued",
+        "percent": 0
+      },
+      {
+        "stage": "generating",
+        "percent": 1
+      },
+      {
+        "stage": "generating",
+        "percent": 36
+      },
+      {
+        "stage": "generating",
+        "percent": 48
+      },
+      {
+        "stage": "generating",
+        "percent": 71
+      },
+      {
+        "stage": "generating",
+        "percent": 83
+      },
+      {
+        "stage": "generating",
+        "percent": 95
+      },
+      {
+        "stage": "finishing",
+        "percent": 99
+      }
+    ],
+    "same_boot_as_independent_verification": true
+  },
+  "monitoring": {
+    "host_role": "production-api-server",
+    "hostname": "astrea-node-01",
+    "compose_project": "axiom-production-monitoring",
+    "source_revision": "170a99cff0e32c6227803b44ecc69e170390dc95",
+    "policy_sequence": 24,
+    "deployment_digest": "aaa59ec94b2634132b069292f194a837b39ee68ddfdbaf0b9e6b9873e2880d0a",
+    "maintenance": false,
+    "phase": "monitoring",
+    "fresh_independent_hardware_workload_tls_probe": "healthy",
+    "observed_normal_loop_event": "healthy",
+    "automatic_restarts_during_qualification": 0,
+    "legacy_monitor_retirement_confirmed": false,
+    "legacy_monitor_note": "Operator explicitly authorized activation while the legacy LAN host remained unreachable. Provider audit showed only the four planned power submissions."
+  },
+  "services": {
+    "api_healthy_and_ready": true,
+    "frontends_responding": true,
+    "deployed_frontend_asset_hashes_match": true,
+    "native_version": "0.1.22",
+    "native_release_catalog_unchanged": true,
+    "native_release_catalog_sha256": "41de1ba07eb337e844f32a95433cf9e4c0800dbd532ba57bb5a4da468ebc5e34"
+  },
+  "operations": {
+    "power_submissions": 4,
+    "unexpected_provider_power_submissions": 0,
+    "power_operations_replayed": false,
+    "prior_release_and_stock_recovery_preserved": true,
+    "private_signing_keys_uploaded": false
+  },
+  "qualification_harness": {
+    "initial_checker_read_settlement_from_wrong_response_field": true,
+    "first_request_reconciled_as_succeeded_and_settled": true,
+    "corrected_checker_uses_authenticated_accounting_frame": true,
+    "validation_used_new_request_id": true
+  }
+}

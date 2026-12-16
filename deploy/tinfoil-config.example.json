@@ -1,0 +1,105 @@
+{
+  "cvm-version": "0.14.13",
+  "cpus": 16,
+  "memory": 131072,
+  "gpus": 1,
+  "networks": {
+    "verification": {
+      "egress": "allowlist",
+      "allow": [
+        "api-dev.example.com",
+        "nras.attestation.nvidia.com",
+        "github.com",
+        "api.github.com",
+        "raw.githubusercontent.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "rekor.sigstore.dev",
+        "fulcio.sigstore.dev",
+        "tuf-repo-cdn.sigstore.dev",
+        "kds-proxy.tinfoil.sh",
+        "kdsintf.amd.com",
+        "api.trustedservices.intel.com",
+        "github-proxy.tinfoil.sh"
+      ]
+    }
+  },
+  "attested-keys": [
+    {
+      "id": "axiom-pool-encryption",
+      "key": "x25519",
+      "uid": 10001,
+      "gid": 10001
+    },
+    {
+      "id": "axiom-pool-identity",
+      "key": "ed25519",
+      "uid": 10001,
+      "gid": 10001
+    }
+  ],
+  "containers": [
+    {
+      "name": "inference",
+      "image": "ghcr.io/astrea-foundation/axiom-inference@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "runtime": "nvidia",
+      "gpus": "all",
+      "user": "10001:10001",
+      "read_only": true,
+      "restart": "no",
+      "attestation": true,
+      "keys": [
+        "axiom-pool-encryption",
+        "axiom-pool-identity"
+      ],
+      "networks": [
+        "verification"
+      ],
+      "shm_size": "8g",
+      "pids_limit": 2048,
+      "tmpfs": {
+        "/tmp": "size=8g,mode=1777,exec",
+        "/run/axiom-state": "size=32m,uid=10001,gid=10001,mode=0700",
+        "/home/axiom": "size=4g,uid=10001,gid=10001,mode=0700,exec"
+      },
+      "env": [
+        {
+          "AXIOM_WORKER_CONFIG_JSON": "{\"listen\":\"0.0.0.0:8005\",\"public_origin\":\"https://worker-dev.example.com\",\"controller_origin\":\"https://api-dev.example.com\",\"issuer\":\"https://api-dev.example.com\",\"issuer_key\":\"REPLACE_WITH_CONTROLLER_ED25519_PUBLIC_KEY_HEX\",\"worker_id\":\"11111111111111111111111111111111\",\"model_root\":\"/models\",\"model_manifest_file\":\"/opt/axiom/models.json\",\"encryption_key_file\":\"/run/tinfoil/keys/axiom-pool-encryption/private_key.pem\",\"identity_key_file\":\"/run/tinfoil/keys/axiom-pool-identity/private_key.pem\",\"boot_state_file\":\"/run/axiom-state/worker.boot\",\"attestation_socket\":\"/tinfoil/attestation.sock\",\"verifier\":{\"binary\":\"/usr/local/bin/axiom-pool-verify\",\"binary_sha256\":\"REPLACE_WITH_INSTALLED_LINUX_VERIFIER_SHA256\",\"publisher_key\":\"REPLACE_WITH_FIRST_PARTY_RELEASE_PUBLIC_KEY_HEX\",\"minimum_policy_sequence\":1},\"llm_origin\":\"http://127.0.0.1:8000\",\"image_origin\":\"http://127.0.0.1:8080\",\"llm_model\":\"Qwen3.8-27B-Uncensored\"}"
+        },
+        {
+          "XDG_CACHE_HOME": "/home/axiom/.cache"
+        },
+        {
+          "VLLM_CACHE_ROOT": "/home/axiom/.cache/vllm"
+        },
+        {
+          "CUDA_CACHE_PATH": "/home/axiom/.cache/cuda"
+        },
+        {
+          "TRITON_CACHE_DIR": "/home/axiom/.cache/triton"
+        },
+        {
+          "TORCHINDUCTOR_CACHE_DIR": "/home/axiom/.cache/inductor"
+        },
+        {
+          "DEEPGEMM_CACHE_DIR": "/home/axiom/.cache/deepgemm"
+        },
+        {
+          "TORCH_HOME": "/home/axiom/.cache/torch"
+        },
+        {
+          "HF_HOME": "/home/axiom/.cache/hf"
+        }
+      ]
+    }
+  ],
+  "shim": {
+    "upstream-port": 8005,
+    "upstream-container": "inference",
+    "paths": [
+      "/healthz",
+      "/v1/attestation",
+      "/v1/exchange"
+    ]
+  }
+}

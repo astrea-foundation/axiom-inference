@@ -1,0 +1,19 @@
+[Unit]
+Description=Axiom Verda confidential VM recovery watchdog
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=axiom-watchdog
+WorkingDirectory=/opt/axiom-watchdog
+Environment=PYTHONPATH=/opt/axiom-watchdog/providers/direct
+ExecStart=/opt/axiom-watchdog/.venv/bin/python scripts/verda_watchdog.py --config /etc/axiom-watchdog/worker.json --env-file /etc/axiom-watchdog/verda.env --state-dir /var/lib/axiom-watchdog
+Restart=always
+RestartSec=10
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

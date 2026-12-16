@@ -1,0 +1,25 @@
+.local/
+.venv/
+__pycache__/
+node_modules/
+image/artifacts/
+target/
+.pytest_cache/
+*.pyc
+out/
+artifacts/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.DS_Store
+
+# Public model artifacts are fetched from the reviewed lock.
+models/loras/*.safetensors
+
+# Operator-private model download source maps stay outside Git and sealed roots.
+deploy/direct/media/models.sources.json
+*.sources.local.json

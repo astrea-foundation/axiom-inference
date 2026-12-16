@@ -1,0 +1,15 @@
+[Unit]
+Description=Axiom Qwen Image 2.1 Turbo WebUI
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+WorkingDirectory=%h/axiom-qwen-smoke
+ExecStart=/usr/bin/python3 %h/axiom-qwen-smoke/webui.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+LimitCORE=0
+StandardOutput=null
+StandardError=null

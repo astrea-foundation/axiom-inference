@@ -1,0 +1,32 @@
+{
+  "image": [
+    "/opt/axiom/comfy-video/bin/python",
+    "-m",
+    "axiom_direct.comfy_engine"
+  ],
+  "environment": {
+    "HF_HUB_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "DO_NOT_TRACK": "1",
+    "TOKENIZERS_PARALLELISM": "false",
+    "OMP_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "PYTHONPATH": "/opt/axiom",
+    "HF_HOME": "/run/axiom-cache/huggingface",
+    "TORCH_HOME": "/run/axiom-cache/torch",
+    "TRITON_CACHE_DIR": "/run/axiom-cache/triton",
+    "XDG_CACHE_HOME": "/run/axiom-cache",
+    "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    "AXIOM_COMFY_ROOT": "/opt/ComfyUI-video",
+    "AXIOM_IMAGE_MODEL_PROFILE": "media-v3"
+  },
+  "video": [
+    "/opt/axiom/comfy-video/bin/python",
+    "-m",
+    "axiom_direct.comfy_video_engine"
+  ],
+  "cuda_memory_fractions": {
+    "image": 0.30,
+    "video": 0.63
+  }
+}

@@ -1,0 +1,192 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "bytes": 1570,
+      "path": "llm/.gitattributes",
+      "sha256": "34448b82c17d60fec9b65b1f093c115ddbaadc04beb1b0140b6bfed2e012a930",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": ".gitattributes"
+    },
+    {
+      "bytes": 11544,
+      "path": "llm/LICENSE",
+      "sha256": "bbedc3fda3305820b977265f01b8619d87570a6739de3a5582c3464840f1e57a",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "LICENSE"
+    },
+    {
+      "bytes": 7256,
+      "path": "llm/README.md",
+      "sha256": "747803e3344077b48a0f4ea57a689017896daf98b8559091700ed448a9093595",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "README.md"
+    },
+    {
+      "bytes": 8952,
+      "path": "llm/chat_template.jinja",
+      "sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "chat_template.jinja"
+    },
+    {
+      "bytes": 51350,
+      "path": "llm/config.json",
+      "sha256": "74227dd615bf1ea975aa676bdf355a0379858c12f394b5365cd9dfa5fc2c70bc",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "config.json"
+    },
+    {
+      "bytes": 202,
+      "path": "llm/generation_config.json",
+      "sha256": "e70c136c1b78ddc1fb0905bac8e733a4dc448d4f852a5dd75143fffc70be550e",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "generation_config.json"
+    },
+    {
+      "bytes": 3353259,
+      "path": "llm/merges.txt",
+      "sha256": "a9d356d7bdf1ef4949e3e748e95b8e10ad9d4e2e838eddc38a0a7b6b94d1db8d",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "merges.txt"
+    },
+    {
+      "bytes": 5562796088,
+      "path": "llm/model-00001-of-00006.safetensors",
+      "sha256": "e3d0c7adba7a4e8e22d158dcc47d4d4f0e111d8c24c152a0f2b2608db3d13e48",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "model-00001-of-00006.safetensors"
+    },
+    {
+      "bytes": 5405153392,
+      "path": "llm/model-00002-of-00006.safetensors",
+      "sha256": "5b1277bbd4d398828aa60e3dff21030749ede6e0861fee1d4b0686c14ebee32c",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "model-00002-of-00006.safetensors"
+    },
+    {
+      "bytes": 5428601696,
+      "path": "llm/model-00003-of-00006.safetensors",
+      "sha256": "72f634ff15dbafb602c3329d443b815587315d040db2138e478d06e826d3258e",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "model-00003-of-00006.safetensors"
+    },
+    {
+      "bytes": 5380355664,
+      "path": "llm/model-00004-of-00006.safetensors",
+      "sha256": "35bfafdde728cfffac250df0b5b2aab25ca2e9be702a2e116c490e96f258ef65",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "model-00004-of-00006.safetensors"
+    },
+    {
+      "bytes": 5370922936,
+      "path": "llm/model-00005-of-00006.safetensors",
+      "sha256": "7e01afeef7d46f894fedbba7853a84df6f1996bcda46d78dd7e2db942da411ed",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "model-00005-of-00006.safetensors"
+    },
+    {
+      "bytes": 3719036896,
+      "path": "llm/model-00006-of-00006.safetensors",
+      "sha256": "12b4ce179cba0660685dfe5d00219ae5eaaa25c56eb1994c2ef30df5e4b93ce2",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "model-00006-of-00006.safetensors"
+    },
+    {
+      "bytes": 156034,
+      "path": "llm/model.safetensors.index.json",
+      "sha256": "518471c85d407082fdcec0c3f4e6d8d4db8a09e0b8264679f3a4512495dab693",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "model.safetensors.index.json"
+    },
+    {
+      "bytes": 390,
+      "path": "llm/preprocessor_config.json",
+      "sha256": "27225450ac9c6529872ee1924fcb0962ff5634834f817040f444118116f4e516",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "preprocessor_config.json"
+    },
+    {
+      "bytes": 12809320,
+      "path": "llm/tokenizer.json",
+      "sha256": "0997f410c57a1f4e53b09e4be8f4a172d90edd9564368fb0847030937229b9f3",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "tokenizer.json"
+    },
+    {
+      "bytes": 17928,
+      "path": "llm/tokenizer_config.json",
+      "sha256": "b11349aafa7cdc6a320767cf7ceb29ed82f7eda5d65e8e0819e76f0ce947bf27",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "tokenizer_config.json"
+    },
+    {
+      "bytes": 385,
+      "path": "llm/video_preprocessor_config.json",
+      "sha256": "7768af27c1fafa9cc9011c1dc20067e03f8915e03b63504550e11d5066986d13",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "video_preprocessor_config.json"
+    },
+    {
+      "bytes": 6722759,
+      "path": "llm/vocab.json",
+      "sha256": "ce99b4cb2983d118806ce0a8b777a35b093e2000a503ebde25853284c9dfa003",
+      "repository": "munekazu/Huihui-Qwen3.8-27B-abliterated-FP8",
+      "revision": "badcb1961b646b3bdf1fc9ebdd9727826a55a48f",
+      "filename": "vocab.json"
+    },
+    {
+      "path": "image/diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors",
+      "bytes": 7256787829,
+      "sha256": "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c",
+      "repository": "Comfy-Org/Qwen-Image-2.1",
+      "revision": "0217efd1d9c9452e84f6448903d6e21bfa171ffd",
+      "filename": "diffusion_models/qwen_image_2.1_turbo_int8_convrot.safetensors"
+    },
+    {
+      "path": "image/text_encoders/qwen3vl_8b_int8_convrot.safetensors",
+      "bytes": 9350798360,
+      "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f",
+      "repository": "Comfy-Org/Qwen-Image-2.1",
+      "revision": "0217efd1d9c9452e84f6448903d6e21bfa171ffd",
+      "filename": "text_encoders/qwen3vl_8b_int8_convrot.safetensors"
+    },
+    {
+      "path": "image/vae/qwen_image_2.1_vae_bf16.safetensors",
+      "bytes": 675509688,
+      "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9",
+      "repository": "Comfy-Org/Qwen-Image-2.1",
+      "revision": "0217efd1d9c9452e84f6448903d6e21bfa171ffd",
+      "filename": "vae/qwen_image_2.1_vae_bf16.safetensors"
+    },
+    {
+      "path": "image/loras/uncensored.safetensors",
+      "bytes": 79744352,
+      "sha256": "83aba822ad8ee10a1e836828f5088259d93bce7b5f3419b46dbc0258c2be46a9",
+      "bundled_source": "models/loras/uncensored.safetensors",
+      "git_artifact": {
+        "repository": "https://github.com/astrea-foundation/axiom-inference.git",
+        "commit": "1c644bee93cb3f9278b26a1a5146ab95e80d289a",
+        "path": "models/loras/uncensored.safetensors"
+      }
+    }
+  ]
+}

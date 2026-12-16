@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "path": "image/diffusion_models/image_dit.safetensors",
+      "bytes": 7256784368,
+      "sha256": "4d92d5538253ab36e6a73b056cce5f697950f4303cb9e6686a3198d0ea13f9e8"
+    },
+    {
+      "path": "image/loras/image_turbo_lora.safetensors",
+      "bytes": 913314512,
+      "sha256": "208dd43250e1e01467ba190572ae2e7107a7870ec1ff026bc65f791fa1e80e95"
+    },
+    {
+      "path": "image/text_encoders/image_text_encoder.safetensors",
+      "bytes": 9350798360,
+      "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+    },
+    {
+      "path": "image/vae/image_vae.safetensors",
+      "bytes": 675509688,
+      "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+    },
+    {
+      "path": "video/diffusion_models/video_dit.safetensors",
+      "bytes": 22893149648,
+      "sha256": "cecff1b142b38bb7c0e8996dcfe6b30add83ae6233f003b5916d911dcdd8f0e2"
+    },
+    {
+      "path": "video/latent_upscale_models/video_latent_upscaler.safetensors",
+      "bytes": 690592672,
+      "sha256": "043e5a48e161610ef6c3ea974645220354d06fa618abca15f76d084812eb55c2"
+    },
+    {
+      "path": "video/text_encoders/video_text_encoder.safetensors",
+      "bytes": 15687142551,
+      "sha256": "35a88d51044231fe332301d7a62aa81e3f2cba62febeb446e2c1e3e0ef76f2c6"
+    },
+    {
+      "path": "video/vae/audio_vae.safetensors",
+      "bytes": 605254808,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
+    },
+    {
+      "path": "video/vae/video_vae.safetensors",
+      "bytes": 2811065184,
+      "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e"
+    }
+  ]
+}

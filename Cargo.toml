@@ -1,0 +1,12 @@
+[workspace]
+resolver = "3"
+members = ["crates/axiom-direct-verifier", "crates/axiom-pool-protocol", "crates/axiom-pool-client", "crates/axiom-worker"]
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+rust-version = "1.90"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

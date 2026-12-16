@@ -1,0 +1,279 @@
+{
+  "date": "2026-11-04",
+  "scope": "Account-authorized AstreaAI staging; browser rollout remains incomplete",
+  "runtime_source_revision": "70909982dc978035ffd120c5c47aba6cc9f9f127",
+  "generation": 13,
+  "permanent_policy_sequence": 19,
+  "policy_expires_at": null,
+  "deployment_digest": "5b4956c2ded921e496e79266d820fbee59c20c9a900ca18e4a4d684a361f225f",
+  "measurement": "8dd84e6ed69300c0cb191bd6ae2463dbbea5fdf02ef2a658014fe5f85a12ecb1531391ca3ecb1a08971d5b60d3ed6bb4",
+  "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+  "issuer": "https://api-staging.axiom.stream",
+  "issuer_public_key": "17b705895975ede52fbe635efe48a3af0312845082f8b9350465a68678ef1dc2",
+  "issuer_private_key": "Service-only; never distributed to clients, the GPU image, builder or registry",
+  "worker_after_watchdog_recovery": {
+    "boot_id": "c265e7f4db18f187ed961cb5041909fec26a7eb0664122404386bfe30bb27b8f",
+    "deployment_digest": "5b4956c2ded921e496e79266d820fbee59c20c9a900ca18e4a4d684a361f225f",
+    "encryption_key": "2d29221f81f9d244665c22fb40edaf43b7e9df8ee16b8bb88fcd2725f1a36a16",
+    "evidence_profile": "axiom-snp-nvidia-v1",
+    "identity_key": "4f6d36a75d5fcb74e26542bf2cf4d3ae00082832b1372a03a605edcd631aa0d1",
+    "logical_origin": "https://axiom-worker.invalid:8443",
+    "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+    "worker_id": "5686c1d6de620fc23a45141eb84e64d5"
+  },
+  "thinking": "On (medium); signed reasoning tokens are subsets of output totals",
+  "cases": {
+    "chat": {
+      "independent_cpu_gpu_and_workload_verification": true,
+      "authenticated_completion": true,
+      "usage": {
+        "input_tokens": 33,
+        "output_tokens": 50,
+        "image_pixels": 0,
+        "image_steps": 0,
+        "reasoning_tokens": 39
+      },
+      "billing": {
+        "charge_microusd": 84,
+        "maximum_charge_microusd": 8960,
+        "price_version": "astreaai-staging-chat-20261104-v1",
+        "pricing": {
+          "cached_input_microusd_per_million": 50000,
+          "currency": "USD",
+          "image_microusd_per_megapixel_step": 0,
+          "input_microusd_per_million": 250000,
+          "output_microusd_per_million": 1500000,
+          "request_microusd": 0,
+          "version": "astreaai-staging-chat-20261104-v1"
+        },
+        "settled": true
+      },
+      "timings": {
+        "admission_ms": 706,
+        "admission_reused": false,
+        "first_frame_ms": 4299,
+        "first_reasoning_ms": null,
+        "first_text_ms": 29671,
+        "proof_reused": false,
+        "total_ms": 29984,
+        "verification_ms": 2546
+      },
+      "receipt_document_sha256": "2d2480d70cbd1bc4101713d2cd241829056880f5945db957d674c79ae8f77957",
+      "synthetic_result_checked": true
+    },
+    "tools": {
+      "independent_cpu_gpu_and_workload_verification": true,
+      "authenticated_completion": true,
+      "usage": {
+        "input_tokens": 296,
+        "output_tokens": 63,
+        "image_pixels": 0,
+        "image_steps": 0,
+        "reasoning_tokens": 26
+      },
+      "billing": {
+        "charge_microusd": 169,
+        "maximum_charge_microusd": 8960,
+        "price_version": "astreaai-staging-chat-20261104-v1",
+        "pricing": {
+          "cached_input_microusd_per_million": 50000,
+          "currency": "USD",
+          "image_microusd_per_megapixel_step": 0,
+          "input_microusd_per_million": 250000,
+          "output_microusd_per_million": 1500000,
+          "request_microusd": 0,
+          "version": "astreaai-staging-chat-20261104-v1"
+        },
+        "settled": true
+      },
+      "timings": {
+        "admission_ms": 1261,
+        "admission_reused": false,
+        "first_frame_ms": 4609,
+        "first_reasoning_ms": null,
+        "first_text_ms": null,
+        "proof_reused": false,
+        "total_ms": 8879,
+        "verification_ms": 2340
+      },
+      "receipt_document_sha256": "1e11f8f7fa0596c557a9e5be4d584052b84daaa161dd482a72c0cb5ff619205a",
+      "synthetic_result_checked": true
+    },
+    "vision": {
+      "independent_cpu_gpu_and_workload_verification": true,
+      "authenticated_completion": true,
+      "usage": {
+        "input_tokens": 90,
+        "output_tokens": 44,
+        "image_pixels": 0,
+        "image_steps": 0,
+        "input_image_pixels": 65536,
+        "reasoning_tokens": 39
+      },
+      "billing": {
+        "charge_microusd": 89,
+        "maximum_charge_microusd": 8960,
+        "price_version": "astreaai-staging-chat-20261104-v1",
+        "pricing": {
+          "cached_input_microusd_per_million": 50000,
+          "currency": "USD",
+          "image_microusd_per_megapixel_step": 0,
+          "input_microusd_per_million": 250000,
+          "output_microusd_per_million": 1500000,
+          "request_microusd": 0,
+          "version": "astreaai-staging-chat-20261104-v1"
+        },
+        "settled": true
+      },
+      "timings": {
+        "admission_ms": 1362,
+        "admission_reused": false,
+        "first_frame_ms": 4596,
+        "first_reasoning_ms": null,
+        "first_text_ms": 6561,
+        "proof_reused": false,
+        "total_ms": 7430,
+        "verification_ms": 2187
+      },
+      "receipt_document_sha256": "c511ae73ec5654798159c74d2426d8a239d7c2f4ac5e8927ba93e567741f802f",
+      "synthetic_result_checked": true
+    },
+    "five_reference_image": {
+      "independent_cpu_gpu_and_workload_verification": true,
+      "authenticated_completion": true,
+      "usage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "image_pixels": 2359296,
+        "image_steps": 8,
+        "input_image_pixels": 81920
+      },
+      "billing": {
+        "charge_microusd": 8000,
+        "maximum_charge_microusd": 8000,
+        "price_version": "astreaai-staging-image-20261104-v1",
+        "pricing": {
+          "cached_input_microusd_per_million": 0,
+          "currency": "USD",
+          "image_microusd_per_megapixel_step": 0,
+          "input_microusd_per_million": 0,
+          "output_microusd_per_million": 0,
+          "request_microusd": 8000,
+          "version": "astreaai-staging-image-20261104-v1"
+        },
+        "settled": true
+      },
+      "timings": {
+        "admission_ms": 1284,
+        "admission_reused": false,
+        "first_frame_ms": 4354,
+        "first_reasoning_ms": null,
+        "first_text_ms": null,
+        "proof_reused": false,
+        "total_ms": 40561,
+        "verification_ms": 2225
+      },
+      "receipt_document_sha256": "216e1c2d5f7be055c84dce903ee8ef80b41bad6203623fe45a9fc21e53a6049d",
+      "reference_images": 5,
+      "width": 1536,
+      "height": 1536,
+      "image_sha256": "9859c2f65411c2038e7f8e1a2c8fd51cee8c96ec1da3cbce5137ab15a49045fc"
+    }
+  },
+  "accounting_and_isolation": {
+    "own_request_records": 4,
+    "provider_ids": [
+      "axiom-direct"
+    ],
+    "other_account_request_records": 0,
+    "other_account_status_http": 409,
+    "other_account_receipt_http": 409,
+    "duplicate_receipt_http": [
+      200,
+      200
+    ],
+    "spend_before_microusd": "8342",
+    "spend_after_microusd": "8342",
+    "low_credit_reservation_http": 402,
+    "low_credit_error": {
+      "error": "insufficient_credit",
+      "message": "Insufficient balance. Top up your Axiom balance to continue.",
+      "effective_credit_microusd": 0
+    }
+  },
+  "capacity": {
+    "execution_slots": 4,
+    "maximum_waiting": 8,
+    "waiting_seconds": 30,
+    "pending_per_account": 2,
+    "aggregate_engine_token_budget": 65536,
+    "live_same_account_concurrent_requests": 2,
+    "note": "G12 separately qualified four clients and a fourteen-request burst; G13 adds real account authorization and billing."
+  },
+  "recovery": {
+    "always_on_host": "builder@192.0.2.10",
+    "service": "axiom-verda-watchdog.service",
+    "minimum_policy_sequence": 19,
+    "maintenance": false,
+    "observed_real_vm_stop_and_automatic_start": true,
+    "full_hardware_and_response_verification_after_new_boot": true,
+    "inference_replayed": false,
+    "note": "A controller cutover overlapped an execution claim during qualification. The worker failed closed; the external watchdog started a fresh boot. Avoid controller cutovers during active requests."
+  },
+  "native_credentials": {
+    "native_dev_revision": "6200c180de35a6af4fa71bdc7069c4277641c36f",
+    "read_initialization_and_coordination_fixed_deadlines_removed": true,
+    "named_staging_keychain_namespace_isolated": true,
+    "real_keychain_account_loaded": true,
+    "native_auth_tests_passed": 33,
+    "acp_tests_passed": 122,
+    "existing_chats_inspected": false
+  },
+  "remaining": [
+    "Hosted browser gateway v0.1.3-staging.1 boots its non-debug CPU enclave but fails application health; strict verification stays enabled.",
+    "Tinfoil refuses exact-version endorsement refresh with HTTP 403 for scoped admin, unscoped admin and the signed-in dashboard session despite connected/active repository metadata. A successful repository scan and a Running instance with explicit GitHub source did not resolve this provider eligibility failure.",
+    "The exact normal release lacks a freshness witness. Funded diagnostic deployment reproduced unavailable vendor attestation material; a separate matching-measurement normal bootstrap also could not obtain V3 collaterals.",
+    "The public browser staging assets are deployed, but a healthy independently verified gateway is required before browser inference, authenticated completion, account isolation and ledger settlement can be qualified.",
+    "Signed installer packaging, production account enrollment, production capacity validation and main promotion remain separate release gates."
+  ],
+  "production_changed": false,
+  "browser_gateway_blocker": {
+    "release": "v0.1.3-staging.1",
+    "deployment_artifact_sha256": "cf3fd467de99e3a8b24630e1c794aa2dcf26471e99305659f9a2d950c78d8165",
+    "source_attestation_verified": true,
+    "freshness_witness_lookup_http": 404,
+    "exact_version_refresh_http": 403,
+    "exact_version_refresh_error": "fresh endorsements require a connected active repository",
+    "container_metadata_github_connected": true,
+    "container_metadata_repository_status": "active",
+    "reasserting_staging_connection_resolved": false,
+    "only_startup_cause_confirmed": false,
+    "production_latest_changed": false,
+    "diagnostic_follow_up_date_utc": "2026-11-05",
+    "balance_funding_blocker_resolved": true,
+    "temporary_unscoped_admin_refresh_http": 403,
+    "signed_in_dashboard_session_refresh_http": 403,
+    "dashboard_repository_inventory_contains_exact_repository": true,
+    "dashboard_repository_scan_http": 200,
+    "refresh_after_repository_scan_http": 403,
+    "running_nondebug_bootstrap_refresh_http": 403,
+    "running_nondebug_explicit_github_source_refresh_http": 403,
+    "diagnostic_keys_readable_and_parse": true,
+    "diagnostic_policy_and_manifest_signatures_verified": true,
+    "diagnostic_account_service_challenge_http": 200,
+    "diagnostic_vendor_attestation_socket_http": 503,
+    "normal_bootstrap_legacy_cpu_measurement_matches_diagnostic_release": true,
+    "normal_bootstrap_v3_attestation_http": 503,
+    "normal_bootstrap_matching_quote_collateral_http": 400,
+    "production_matching_quote_collateral_control_http": 200,
+    "legacy_cpu_evidence_accepted_for_inference": false,
+    "diagnostic_release_has_axiom_admission_mapping": false,
+    "normal_dev_config_restored": true,
+    "disposable_instances_deleted": true,
+    "diagnostic_ssh_registration_deleted": true,
+    "temporary_admin_key_revoked_and_private_file_deleted": true,
+    "revoked_key_authentication_http": 401,
+    "production_gateway_release": "v0.1.2",
+    "production_gateway_running": true
+  }
+}

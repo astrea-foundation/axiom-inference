@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "recorded_at_utc": "2026-11-03T01:21:06.804544+00:00",
+  "desktop": {
+    "branch": "feat/direct-verda",
+    "commit": "845a638",
+    "profile": "Axiom Local",
+    "model": "direct:qwen3.8-27b",
+    "inference_commit": "5d13729"
+  },
+  "deployment": {
+    "origin": "https://axiom-worker.invalid:8443",
+    "connect_ip": "203.0.113.10",
+    "generation": 6,
+    "policy_sequence": 10,
+    "policy_expires_at": null,
+    "deployment_digest": "14dc78c055ab316edd043098de8aa5a56dfc704d8a5e2040058f4c2e120db9b0",
+    "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+    "worker_boot_id": "01f35d166fa696c5c35cb3cac1da68a0e2db3f81dc4de2aa1cb3c5e07c315a35",
+    "launch_measurement": "e5c1610bc9605d9bc9369fdb813318ea2e8f07f6880e29bad9a25c373ec87486f58019b53ee4272217718c81bd78bcf3",
+    "tls_not_after_utc": "9999-12-31T23:59:59+00:00"
+  },
+  "verification": {
+    "profile": "axiom-snp-nvidia-v1",
+    "e2ee": "axiom-pool-e2ee-v1",
+    "public_report_sha256": "5921eeab59cdb8235de1975eed4052448bc312356a75fa1cd274e5683225469f",
+    "checks": [
+      {
+        "name": "AMD SEV-SNP",
+        "passed": true,
+        "detail": "verified"
+      },
+      {
+        "name": "NVIDIA confidential GPU",
+        "passed": true,
+        "detail": "verified"
+      },
+      {
+        "name": "Measured workload and worker keys",
+        "passed": true,
+        "detail": "verified"
+      },
+      {
+        "name": "Verified model inventory",
+        "passed": true,
+        "detail": "verified"
+      },
+      {
+        "name": "CPU-bound TLS certificate",
+        "passed": true,
+        "detail": "verified"
+      }
+    ],
+    "complete_authenticated_replies": [
+      {
+        "text": "Verda connected.",
+        "terminal_verified": true
+      },
+      {
+        "text": "MAPLE-47",
+        "terminal_verified": true
+      }
+    ],
+    "conversation_context_verified": true,
+    "no_inference_replay": true,
+    "fresh_environment_report_separate_from_terminal_reply_proof": true
+  },
+  "tests": {
+    "axiomcli": {
+      "passed": 422,
+      "ignored": 2
+    },
+    "secure_client": {
+      "passed": 113,
+      "ignored": 3
+    },
+    "protocol_and_client": {
+      "passed": 15
+    },
+    "python_direct": {
+      "passed": 64
+    },
+    "desktop_local_profile": {
+      "passed": 4
+    }
+  },
+  "scope": {
+    "text": true,
+    "reasoning_effort": "medium",
+    "context_tokens": 32768,
+    "max_output_tokens": 4096,
+    "tools": false,
+    "attachments": false,
+    "desktop_image_operations": false,
+    "base_images_via_separate_qualified_operator_client": true,
+    "titles_generated_locally": true,
+    "real_isolated_account_authentication": true,
+    "cloud_credentials_and_private_keys_committed_or_transferred_to_guest": false,
+    "original_desktop_source_files_unchanged": 781
+  }
+}

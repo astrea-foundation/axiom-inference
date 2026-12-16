@@ -1,0 +1,20 @@
+.git
+.local
+**/.local
+target
+**/node_modules
+**/__pycache__
+**/.venv
+llm
+image/artifacts
+**/.env
+**/.env.*
+**/*.env
+**/*.pem
+**/*.hex
+
+# Admit only the reviewed public model build input, never other artifacts.
+artifacts/*
+!artifacts/models/
+artifacts/models/*
+!artifacts/models/uncensored.safetensors

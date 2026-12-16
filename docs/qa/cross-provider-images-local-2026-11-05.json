@@ -1,0 +1,268 @@
+{
+  "date": "2026-11-05",
+  "status": "local-qualified-not-deployed",
+  "scope": "Cross-provider AstreaAI image tools for vision-capable Desktop and hosted browser chats, with Comfy adapter restoration and progress-free API liveness.",
+  "publication": {
+    "user_constraint": "Keep these changes local; do not immediately push to dev.",
+    "pushed": false,
+    "merged": false,
+    "version_bumped": false,
+    "release_tag_created": false,
+    "deployed": false,
+    "desktop_version_unchanged": "0.1.18",
+    "public_worker_generation_unchanged": 13,
+    "public_worker_policy_unchanged": 20,
+    "public_gateway_generation_unchanged": 6,
+    "production_acceptance_established_for_new_changes": false
+  },
+  "source": {
+    "native": {
+      "branch": "fix/cross-provider-image-tools",
+      "revision": "f1d42d6a3b60b70f328fa0a53ea44e0e620c069d",
+      "implementation_revisions": [
+        "e524c9af2a0bc7edafd4b99989e3df7663efaba2",
+        "8dc30b69de1956a27cb3d99fbd8b7ec820df2625"
+      ],
+      "upstream_configured": false
+    },
+    "platform": {
+      "branch": "fix/cross-provider-image-tools",
+      "revision": "ddfebb1396b62485587bde2f97f8ce12762ec90c",
+      "implementation_revision": "af84136149497a42e0f4c9eb9d32a9953dd5fa55",
+      "upstream_configured": false
+    },
+    "inference": {
+      "branch": "fix/cross-provider-image-engine",
+      "base_revision": "038b8b99fa091797ba3832fa36bc3c5924fdc5ea",
+      "engine_paths": [
+        "providers/direct/axiom_direct/comfy_engine.py",
+        "providers/chutes/axiom_chutes/comfy_engine.py"
+      ],
+      "previous_engine_sha256": "1967b20ecfb84d92f2a1ac1fc0e118a3f1c5c407bebc99701fe929f0a579be29",
+      "corrected_engine_sha256": "d4bb6982408295daf026c9b5eb533db5cbfeb951f37d6292d8cd3b082c6b96d4"
+    }
+  },
+  "root_causes": [
+    {
+      "component": "Shared native image provider",
+      "failure": "A valid Tinfoil/NEAR originating chat model ID was rejected by the AstreaAI-only identity check, producing the misleading prompt/reference validation error.",
+      "fix": "Accept a bounded nonempty originating chat model ID independently of the installed image worker. Preserve it for image provenance/regeneration; retain AstreaAI as the verified image and billing identity."
+    },
+    {
+      "component": "Browser chat runtime",
+      "failure": "Image tools were offered only when the selected chat provider was AstreaAI.",
+      "fix": "Offer generate/view_image to explicitly vision-capable chat models when the attested catalog includes the installed AstreaAI provider. Keep the selected chat model and require the authenticated tool-call terminal."
+    },
+    {
+      "component": "Shared progress-free image_request API",
+      "failure": "An unread mpsc receiver was kept alive as a temporary across await, so the second progress send blocked.",
+      "fix": "Explicitly drop the unused receiver before awaiting the progress-capable API. A timeout regression exercises the real compatibility wrapper with multiple progress updates."
+    },
+    {
+      "component": "Comfy image engine",
+      "failure": "LoRA parameter backups created under torch.inference_mode could not be restored when switching back to the base model.",
+      "observed_exception": "RuntimeError: Cannot set version_counter for inference tensor",
+      "fix": "Use torch.no_grad around sampling so backups retain normal tensor version counters while gradient recording stays disabled. Apply the same change to the Direct and legacy managed engine copies."
+    }
+  ],
+  "invariants": {
+    "selected_chat_provider_preserved": true,
+    "original_chat_model_saved_for_regeneration": true,
+    "image_evidence_and_billing_provider": "axiom-direct",
+    "image_evidence_and_billing_model": "direct:qwen3.8-27b",
+    "default_dimensions": [
+      1536,
+      1536
+    ],
+    "max_ordered_references": 5,
+    "image_adapter_policy_unchanged": "The AstreaAI uncensored chat selects the pinned 0.9 LoRA; other chat models use the base image model.",
+    "existing_account_thread_source_checks_preserved": true,
+    "fresh_cpu_gpu_workload_key_tls_verification_preserved": true,
+    "authenticated_image_completion_and_settled_usage_required": true,
+    "no_plaintext_or_unverified_fallback": true,
+    "no_automatic_inference_replay_added": true
+  },
+  "local_validation": {
+    "secure_client": {
+      "passed": 129,
+      "existing_environment_dependent_ignored": 3,
+      "includes_progress_free_deadlock_regression": true,
+      "includes_cross_provider_origin_validation": true
+    },
+    "native_image_tools": {
+      "passed": 9,
+      "covers": [
+        "Five ordered references and per-call source clearing",
+        "Foreign conversation rejection before dispatch",
+        "Vision/model and signed runtime policy",
+        "Generated image viewing",
+        "Malformed/cancelled input rejection"
+      ]
+    },
+    "browser": {
+      "passed": 124,
+      "production_typescript_vite_build_passed": true,
+      "covers": [
+        "Complete generated-image tool round trips for Tinfoil, NEAR and AstreaAI using an authenticated-RPC fixture",
+        "Origin chat identity and AstreaAI image billing metadata",
+        "No tool when generator is absent or vision is not explicitly supported"
+      ],
+      "fixture_limit": "These tests do not establish live provider or gateway acceptance."
+    },
+    "direct_provider": {
+      "passed": 96,
+      "command": "uv run --project providers/direct --extra build --group dev --locked pytest providers/direct/tests"
+    },
+    "legacy_comfy_service": {
+      "passed": 13,
+      "command": "uv run --project providers/chutes --group dev --locked --with aiohttp==3.14.5 pytest providers/chutes/tests/test_comfy_engine.py"
+    },
+    "rust_format_passed": true,
+    "strict_clippy_passed": true,
+    "native_debug_cli_and_private_canary_builds_passed": true
+  },
+  "isolated_gpu": {
+    "qualification_type": "Functional engine regression, not TEE attestation or provider acceptance",
+    "host_gpu": "NVIDIA GeForce RTX 4090, 24564 MiB",
+    "test_runtime_image": "sha256:ad3b764b7e24aaa7015e8cc7ffe7e11f10bdc316d4fe878d712a59e9cf29a973",
+    "network": "Containers used --network none; public model cache and fixture sources were mounted locally.",
+    "comfy_revision": "19ae172bff6c9e4c738e7f2e00fe087f5b5b46ab",
+    "model_repository_revision": "0217efd1d9c9452e84f6448903d6e21bfa171ffd",
+    "pinned_model_hashes_verified": true,
+    "models": {
+      "diffusion": {
+        "bytes": 7256787829,
+        "sha256": "8144a0182964aa8403ad6dbc011db837304167d235161b9aabaa8532e967314c"
+      },
+      "text_encoder": {
+        "bytes": 9350798360,
+        "sha256": "8bfd0f6e12abf2d2d697ecc888e5e90b0d6741d6708f05799f53afa560452e8f"
+      },
+      "vae": {
+        "bytes": 675509688,
+        "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+      },
+      "lora": {
+        "bytes": 79744352,
+        "sha256": "83aba822ad8ee10a1e836828f5088259d93bce7b5f3419b46dbc0258c2be46a9"
+      }
+    },
+    "before": {
+      "cold_base_512_succeeded": true,
+      "uncensored_then_base_in_same_process": "Uncensored output succeeded; base restoration raised the exact version-counter exception.",
+      "cold_base_sha256": "3da29c86a1d3221763dcaae9416e6312c13fc8924c53d4dbf6d885bb2f38455e",
+      "initial_uncensored_sha256": "7826eb1f630e1c9f74551b39e09bc0e3a84aaade7bd4b61101b68fb47b850ff0"
+    },
+    "after": {
+      "successful_generations": 9,
+      "alternating_modes_512": [
+        "uncensored",
+        "base",
+        "uncensored",
+        "base"
+      ],
+      "alternating_modes_1536": [
+        "uncensored",
+        "base",
+        "uncensored",
+        "base"
+      ],
+      "five_reference_1536_succeeded": true,
+      "reference_fixture_dimensions": [
+        64,
+        64
+      ],
+      "normalized_reference_conditioning_dimensions": [
+        1024,
+        1024
+      ],
+      "repeated_mode_hashes_equal": true,
+      "unchanged_seed_512_outputs_match_old_individually_successful_outputs": true,
+      "uncensored_1536_sha256": "f4770c9227c77932916eb770e658822213f200181c92f257f4783249dfb1d6ce",
+      "base_1536_sha256": "8dfb69eba75f65e54e56a076a1dae13551c21d9855e45b9fa62b0ba2596088c0",
+      "five_reference_base_1536_sha256": "c1653500e4c2394f1ed15ac7e732ff3d5798ced3c5af89f65df90a3d58520ca6"
+    },
+    "cleanup": {
+      "all_test_containers_finished": true,
+      "temporary_native_builder_service": "inactive",
+      "existing_recovery_watchdog": "active",
+      "public_model_cache_retained": true
+    }
+  },
+  "encrypted_live_validation": {
+    "client": "Locally built corrected shared client with the unchanged public 0.1.18 worker configuration and bundled independent verifier; only the verifier path was relocated in a private-mode QA configuration.",
+    "baseline": {
+      "chat_model": "direct:qwen3.8-27b",
+      "worker_generation": 13,
+      "worker_policy": 20,
+      "dimensions": [
+        1536,
+        1536
+      ],
+      "sha256": "3f75f5f8b8b5df6b0e83bf897052530e1a25d28b1d3d0f5ad92271e0a44b5795",
+      "response_verified": true,
+      "billing_settled": true,
+      "cost_microusd": 8000,
+      "duration_ms": 14966,
+      "verified_at_unix": 1793942357
+    },
+    "tinfoil": {
+      "model": "tinfoil-deepseek-v4-1-flash",
+      "model_called_generate": true,
+      "passed_original_origin_id_validation": true,
+      "accepted_image": false,
+      "result": "The still-deployed old image engine returned an authenticated execution failure. A separate origin-routing canary reproduced the worker failure. Further paid attempts were stopped."
+    },
+    "near": {
+      "live_image_generation_run": false,
+      "result": "Deferred to a coordinated measured worker/gateway release; another request to the unchanged worker would not qualify the correction."
+    },
+    "existing_worker_recovery": {
+      "automatic_recoveries_during_test": 2,
+      "source_redeployed": false,
+      "worker_source_revision": "70909982dc978035ffd120c5c47aba6cc9f9f127",
+      "deployment_digest": "8153d3ba60fa14e3491a7f2d74d054b4f3c4f63bdf883ee1cc801300e7cde5ba",
+      "watchdog_final_phase": "monitoring",
+      "watchdog_final_failures": 0
+    },
+    "final_metadata_only_preflight": {
+      "full_worker_image_verification": true,
+      "verified_at_unix": 1793943489,
+      "inference_dispatched": false
+    }
+  },
+  "privacy": {
+    "existing_user_chats_read": false,
+    "existing_user_profile_accessed": false,
+    "synthetic_fixtures_only": true,
+    "private_live_credentials_committed": false,
+    "raw_chat_logs_committed": false
+  },
+  "required_before_release": [
+    "Review and publish the local changes through the repository release process.",
+    "Build and authorize a new measured image worker containing the engine fix; advance the approved workload generation/policy after checking current release history.",
+    "Build and authorize a new measured browser gateway pinned to the corrected shared client, alongside the browser changes.",
+    "Qualify real attested 1536-square generation, five ordered references, viewing and regeneration from Tinfoil and NEAR chats in Desktop and browser.",
+    "Confirm unchanged source/account isolation, exact image usage/settlement, cancellation and progress/no-progress liveness on the actual release candidates."
+  ],
+  "private_capture_sha256": {
+    "native-before.log": "05c110bf3d8d6180c6aef671072672eab1a76f3b8cc1f89eb39261f436507828",
+    "browser-before.log": "6d3f5ec92d1d62ceeb54ff50da130158f4c9903b3e9dbcd021a6d729870ab6db",
+    "progress-wrapper-before.log": "290f986213469f287f87007209b7ff85797fa6067f8985fc85f471a101cec400",
+    "worker-context-before.log": "9a13bc7d7d3bceaaf39f0064ee835fc409c24b85831515096c9ef0eef1036366",
+    "native-tests-final.log": "c9ec470b74fc1ce5de1c980c7ef220b9040c5ecff789e1a54a16189c788de26a",
+    "native-image-tool-tests.log": "795cfc4da7712cc162429954d2b31f1cc12aac825eaa65329bc29241efab59c2",
+    "native-clippy-final.log": "0bc9ca7254b390a49f3343cae395c77b25b9ef18521c21f1a890c99caeba824f",
+    "browser-tests.log": "d27651d39122567cbbd94458e80c3e6ef9a3fa7868dd7a67be5ae18b7acea887",
+    "browser-build.log": "39fd84e2f5476537608a92bdb1466f59360cfe8eb8b58542920df57dc55c9f8a",
+    "worker-context-tests.log": "d7a3d6b335d888d75702113e0f75c42b56126c7c81634e3b5afe652d898393e6",
+    "legacy-comfy-service-tests.log": "eb4d824636007b5e5882f1deff69f79a277e6cb7fe5d0e91f78611b8f1674dae",
+    "offline-base-engine.log": "5865fdf0b8bf8d8ba9987d27605194c46f9dbb81e975532edb0720bf0f1bd2ae",
+    "offline-switch-engine.log": "4c7e6d6a4a742cf7a6e56e215a7079ca575cec67579f83aacf0c46d4a0855428",
+    "offline-fixed-switch-engine.log": "c25e7af553cc6ceddfab8e415157ac62d471ae37eb6ecbb03eb66dd547405f60",
+    "offline-fixed-large-engine.log": "9740346fd14cfec6545c065d28693b3f126a011e3333a8ebf03ac510f9cb4a4c",
+    "offline-gpu-runtime.json": "11d0f53233689bd224e08d83ca4ddfbd942549b8dd45201233729b20546198ad",
+    "baseline-fixed-canary-qualified.json": "fbc1783835eb22de50fdce9cc8f3746bd8678dbba7463451482b23186113795f",
+    "prepare-canary-qualified.json": "9b6c47824931788ce6d06acf34fd2c725a0e7aca01a34f8a318be0491eceb1d0"
+  }
+}

@@ -1,0 +1,152 @@
+{
+  "schema": "axiom-cross-provider-images-production-qualification-v1",
+  "date": "2026-11-06",
+  "status": "published-and-verified",
+  "worker": {
+    "source_revision": "0d67557e64da7c6af0d6c05947cef86bb49f921e",
+    "engine_sha256": "d4bb6982408295daf026c9b5eb533db5cbfeb951f37d6292d8cd3b082c6b96d4",
+    "generation": 14,
+    "policy_sequence": 21,
+    "policy_expires_at": null,
+    "deployment_digest": "1255a8c2efdbac0c1de9d756fcc0c8cc52e15822ea06118a682d5e30e36e6f25",
+    "snp_measurement": "6d37ed000bb4e9738f2e30b2f66c93d08cecaa8a414cc2142246cbc6b5eb2037e232e473ce6244efe0e9d88472fcbbe1",
+    "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+    "independent_preexisting_frozen_verifier_accepted_fresh_cpu_gpu_workload_and_tls": true,
+    "admitted_liveness_verified": true,
+    "live_uncensored_base_uncensored_sequence_passed": true
+  },
+  "gateway": {
+    "tag": "v0.1.7",
+    "generation": 7,
+    "source_revision": "c8e14dd7db707e31effadcb9160c8c939d19744c",
+    "configuration_revision": "0c7e88a922c1fa54d4f5d587eecf5061741ab79e",
+    "configuration_digest": "c124d49a22788deb1f858cc5614eb0e274b60318b9f8159cf3fd4a67c049794d",
+    "image_digest": "sha256:ce64f921e189c83d016d93f25b80cc96ee2faa93dadf6eca03f1feb73791b50f",
+    "minimum_generation": 7,
+    "renewed_policy_sequence": 126,
+    "automatic_renewal_enabled_and_preserves_floor": true,
+    "independent_public_nonce_key_measurement_and_source_verification": true
+  },
+  "browser": {
+    "source_revision": "a4b7fa0a79cba5c7e0770ed2253e7c366bfc4bc7",
+    "bundle": "index-IEXUVokn.js",
+    "bundle_sha256": "512a62a097ba6e01a866b98285e69507691d89e94c4eeafe012e7aef541ecfeb",
+    "wasm_sha256": "5706dcdadfe5b80f96ada6da9aaaad084c730d727f3aa5a578bc4ade343a6591",
+    "worker_version": "706f5afb-87bc-42f8-b1e7-867e07ec5e77",
+    "sdk_version": "0.2.6"
+  },
+  "native": {
+    "version": "0.1.20",
+    "source_revision": "f71ef7dfe41fdcfb36aa1b2091fc1e6e0d5a0ac2",
+    "release_build": "https://github.com/astrea-foundation/axiom-desktop/actions/runs/42212619774",
+    "exact_revision_ci_jobs_passed": 6,
+    "live_release_gate_passed": true,
+    "actual_model_image_tools": {
+      "near": {
+        "actual_model_generate_tool_passed": true,
+        "dimensions": [
+          1536,
+          1536
+        ],
+        "response_verified": true,
+        "billing_settled": true,
+        "cost_microusd": "8000"
+      },
+      "tinfoil": {
+        "actual_model_generate_tool_passed": true,
+        "dimensions": [
+          1536,
+          1536
+        ],
+        "response_verified": true,
+        "billing_settled": true,
+        "cost_microusd": "8000"
+      }
+    },
+    "source_image_tool_checks_use_explicit_operator_config": true,
+    "public_update_status": "published-and-verified",
+    "rejected_unpublished_candidate": {
+      "version": "0.1.19",
+      "reason": "Installed automatic configuration did not register or advertise image tools without a configuration environment variable; standalone Mac package links also pointed at a removed build directory, and command symlinks did not discover the bundled configuration."
+    },
+    "standalone_command_symlink_automatic_discovery_verified": true,
+    "standalone_runtime_links_relocatable_verified": true,
+    "signed_manifest_verified": true,
+    "all_eight_installer_hashes_verified": true,
+    "macos_installer_signature_and_notarization_verified": true,
+    "automatic_installed_configuration_verified": true,
+    "all_three_installed_provider_completions_verified": true,
+    "signed_installed_image_tools": {
+      "near": {
+        "actual_model_generate_tool_passed": true,
+        "dimensions": [
+          1536,
+          1536
+        ],
+        "response_verified": true,
+        "billing_settled": true,
+        "cost_microusd": "8000",
+        "automatic_installed_config": true
+      },
+      "tinfoil": {
+        "actual_model_generate_tool_passed": true,
+        "dimensions": [
+          1536,
+          1536
+        ],
+        "response_verified": true,
+        "billing_settled": true,
+        "cost_microusd": "8000",
+        "automatic_installed_config": true
+      }
+    },
+    "installed_acp_image_capabilities": {
+      "desktop": 4,
+      "standalone": 4
+    },
+    "ui_ci_retry": {
+      "initial_failure": "one darwin queue-removal-after-reload case timed out",
+      "all_three_local_variants_passed": true,
+      "extra_isolated_darwin_passes": 3,
+      "assertions_and_timeouts_unchanged": true,
+      "same_source_failed_ui_job_rerun_passed": true
+    }
+  },
+  "checks": {
+    "public_provider_catalog": {
+      "NEAR AI": 4,
+      "Tinfoil": 7,
+      "AstreaAI": 1
+    },
+    "public_encrypted_completions_all_three_providers": true,
+    "candidate_actual_generate_tools_all_three_providers": true,
+    "public_actual_tinfoil_generate_and_verified_image_display": true,
+    "default_dimensions": [
+      1536,
+      1536
+    ],
+    "default_output_pixels": 2359296,
+    "five_ordered_references_preserved": true,
+    "regeneration_after_switching_chat_model_preserves_original_recipe": true,
+    "model_view_image_completed": true,
+    "view_and_save_completed": true,
+    "reload_preserves_original_download_hash": true,
+    "independent_browser_decrypts_generated_file_bytes_identically": true,
+    "flat_generated_images_and_legacy_inline_migration_qualified": true,
+    "images_settle_as_astreaai_image_workload": true,
+    "image_charge_microusd": "8000",
+    "backend_does_not_claim_client_response_verification": true,
+    "authenticated_busy_refusal_before_image_dispatch_charges_no_image": true,
+    "no_automatic_ambiguous_image_replay": true,
+    "production_api_runtime_trees_unchanged": true,
+    "watchdog_active_enabled_new_deployment_and_policy_pins": true,
+    "existing_user_chats_or_profile_accessed": false,
+    "legacy_inline_image_sha256": "41c980e47484096d34f1124fb4da3e36b8c3add3ed2513f9a74f2ce6e3bc37e6"
+  },
+  "qualification_limits": [
+    "Synthetic accounts and dedicated profiles only.",
+    "Bounded admission and busy refusal were exercised; this is not a sustained customer-throughput benchmark.",
+    "Windows native installer qualification runs in the release workflow. Linux build validation and all final-byte hashes are recorded; macOS retained-package acceptance is additionally performed on the maintainer host."
+  ],
+  "recorded_at": "2026-11-06T13:12:50.875404+00:00"
+}

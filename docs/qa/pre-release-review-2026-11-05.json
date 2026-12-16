@@ -1,0 +1,246 @@
+{
+  "date": "2026-11-05",
+  "status": "local-review-complete-not-published",
+  "scope": "Review of unreleased cross-provider images and adjacent browser history, encrypted storage, cancellation, output delivery, billing, account isolation and recovery paths.",
+  "constraint": "Keep all fixes local. No dev push, merge, release tag, product version change or deployment.",
+  "repositories": {
+    "native": {
+      "branch": "fix/cross-provider-image-tools",
+      "revision": "f1d42d6a3b60b70f328fa0a53ea44e0e620c069d",
+      "new_source_changes_in_this_audit": false
+    },
+    "platform": {
+      "branch": "fix/cross-provider-image-tools",
+      "revision": "4a3d826c7c963e44c4b707c157fa11ef64fcd00e"
+    },
+    "gateway": {
+      "branch": "fix/pre-release-image-validation",
+      "revision": "ede35fc3202942dad4debe4b2b1fc84460d966c7"
+    },
+    "inference": {
+      "branch": "fix/cross-provider-image-engine",
+      "base_revision": "7bb0fa728cce1f54a6e8ab492b65cd35a5414212",
+      "new_runtime_change": "None. This audit changes only the opt-in smoke example, its runbook and qualification metadata; the earlier Comfy correction remains on this branch."
+    }
+  },
+  "product_findings": [
+    {
+      "id": "R1",
+      "priority": "P1",
+      "status": "fixed-locally",
+      "component": "Browser interrupted-tool recovery",
+      "trigger": "Reload while an image/search tool batch is running, or reuse a model-supplied tool ID in another turn.",
+      "impact": "Saved assistant calls could have no matching tool result, causing subsequent provider requests to fail. Tool progress could remain active after reload.",
+      "fix": "Close unfinished calls with explicit interruption errors within their own assistant batch, preserve completed results and clear pending UI progress. Never replay an interrupted operation or label it successful.",
+      "files": [
+        "chat/src/runtime.ts",
+        "chat/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "R2",
+      "priority": "P1",
+      "status": "fixed-locally",
+      "component": "Generated-image vault storage",
+      "trigger": "Accumulate generated images in browser chat.",
+      "impact": "Flat generated-image tool content bypassed the existing encrypted-file codec and remained inline in the 80 MiB metadata snapshot, eventually blocking further saves.",
+      "fix": "Use the existing account/vault-bound AES-GCM file codec for generated PNG/JPEG tool content as well as uploaded attachments. Keep original bytes and recipe metadata; cache ciphertext before journal publication and verify file upload before committing cloud references.",
+      "qualification": [
+        "A 6 MiB synthetic generated payload is reduced to a metadata representation under 4 KiB.",
+        "Exact bytes and recipe survive reload and a simulated new browser with no local ciphertext cache.",
+        "Ciphertext returned for a different account fails decryption.",
+        "Older inline generated images migrate on their next save."
+      ],
+      "compatibility": "Reading generated-image file references requires the updated browser bundle; old-client and data-preserving browser acceptance remain release gates.",
+      "files": [
+        "chat/src/vault/files.ts",
+        "chat/src/vault/files.test.ts",
+        "docs/architecture/web-chat.md"
+      ]
+    },
+    {
+      "id": "R3",
+      "priority": "P2",
+      "status": "fixed-locally",
+      "component": "Browser tool-batch message ordering",
+      "trigger": "One authenticated assistant response requests multiple view_image calls.",
+      "impact": "The browser inserted a user-role visual result between tool results from the same batch, producing invalid tool history for the next model request.",
+      "fix": "Place every tool result in the batch before its user-role visual data, preserving source identity and content.",
+      "files": [
+        "chat/src/runtime.ts",
+        "chat/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "R4",
+      "priority": "P2",
+      "status": "fixed-locally",
+      "component": "Cancellation and upload cleanup",
+      "trigger": "Stop during a stalled network request or interrupt an attachment upload.",
+      "impact": "Cleanup RPCs inherited the ordinary ten-minute inference timeout, delaying local stopping and account/vault operations.",
+      "fix": "Use independent five-second deadlines for upload-abort and browser cancellation acknowledgment. Always await the local run; a failed cancellation acknowledgment does not prevent it from stopping.",
+      "limit": "Each cleanup acknowledgment is bounded separately. This is not a promise that remote GPU work terminates within five seconds; execution ownership remains with the worker until cleanup.",
+      "files": [
+        "sdk/src/index.ts",
+        "sdk/test/uploads.test.ts",
+        "chat/src/runtime.ts",
+        "chat/src/runtime.test.ts"
+      ]
+    },
+    {
+      "id": "R5",
+      "priority": "P2",
+      "status": "fixed-locally",
+      "component": "Generated-image delivery size",
+      "trigger": "An authenticated image is larger than 9 MiB decoded while still within the shared provider's 10 MiB contract.",
+      "impact": "Gateway and SDK used a 12 MiB encoded limit, rejecting valid output after generation. Encoded and decoded byte limits had diverged.",
+      "fix": "Accept the exact base64 expansion of 10 MiB at both boundaries and verify the actual decoded length in the SDK.",
+      "qualification": "The 10 MiB post-verification byte fixture succeeds; a decoded byte over fails even when base64 encoded lengths are equal.",
+      "files": [
+        "crates/axiom-web-gateway/src/service.rs",
+        "sdk/src/image.ts",
+        "sdk/test/image.test.ts"
+      ]
+    },
+    {
+      "id": "R6",
+      "priority": "P2",
+      "status": "fixed-locally",
+      "component": "Image settlement acceptance",
+      "trigger": "An image result reports settled=false or omits settled usage.",
+      "impact": "The browser SDK accepted an image that did not meet the native image catalog's settled-usage contract.",
+      "fix": "Require settled usage at both the measured gateway image-delivery boundary and SDK acceptance, retaining authenticated completion, request/receipt and source checks.",
+      "qualification": "False and missing settlement flags fail acceptance in the transport fixture.",
+      "files": [
+        "crates/axiom-web-gateway/src/service.rs",
+        "sdk/src/image.ts",
+        "sdk/test/image.test.ts"
+      ]
+    }
+  ],
+  "qualification_tooling": {
+    "status": "fixed-locally",
+    "old_assumptions": [
+      "The smoke example requested a ten-minute deadline beyond the four-minute admitted worker/proof lifetime.",
+      "The opt-in backend image fixture still exposed retired SDCPP polling routes and did not provide the current private Comfy token."
+    ],
+    "fix": "Bound the smoke deadline by the accepted worker expiry and use an authenticated, job/request-bound private Comfy NDJSON image fixture.",
+    "result": "Both opt-in encrypted HTTP account/worker/client tests pass, for free and priced requests. They verify two concurrent account-owned chats, an image, signed usage, ledger/API-key attribution and settlement totals.",
+    "trust_limit": "Compiled test-fixture binaries and synthetic loopback engines provide functional protocol coverage only. They do not attest hardware or enable production admission."
+  },
+  "validation": {
+    "native_app": {
+      "passed": 423,
+      "ignored": 2,
+      "ignored_reasons": [
+        "Explicit live credential/provider test",
+        "Preview-frame writer without assertions"
+      ]
+    },
+    "desktop_ui": {
+      "passed": 277,
+      "skipped": 3,
+      "skip_scope": "Linux installer/launcher and PowerShell checks unavailable in this macOS run"
+    },
+    "browser": {
+      "passed": 132,
+      "typescript_and_production_vite_build_passed": true,
+      "frozen_offline_install_passed": true,
+      "headless_reliability_passed": true,
+      "headless_scope": "Disposable Chromium contexts with real browser KDF/envelopes/IndexedDB and revision-conflict API fixtures. The fixture cannot authorize model inference.",
+      "reliability_cases": [
+        "Reload and remembered access",
+        "Unsynced draft/journal preservation",
+        "Password/recovery rotation",
+        "Cross-tab forgetting and conflicts",
+        "Local write failure recovery",
+        "Connection readiness"
+      ]
+    },
+    "gateway_sdk": {
+      "passed": 31,
+      "build_and_typecheck_passed": true
+    },
+    "gateway_rust": {
+      "protocol_and_service_passed": 27,
+      "explicit_ehbp_interop_passed": 1,
+      "format_and_strict_clippy_passed": true
+    },
+    "backend": {
+      "account_billing_pool_passed": 89,
+      "additional_opt_in_http_runtime_passed": 2,
+      "combined_passed": 91,
+      "isolated_postgresql": true,
+      "isolated_postgresql_stopped": true
+    },
+    "inference": {
+      "smoke_fixture_build_passed": true,
+      "rust_format_passed": true
+    },
+    "warnings": [
+      "Existing Vite large-chunk notice",
+      "Existing FastAPI test-client deprecation warning"
+    ],
+    "setup_corrections": "The first private PostgreSQL cluster used SQL_ASCII; its setup was replaced with an isolated UTF8 cluster. The initial SDK-wide test required building its WASM asset. Neither setup failure was treated as a product regression."
+  },
+  "local_sdk_artifact": {
+    "version_unchanged": "0.2.5",
+    "source_revision": "ede35fc3202942dad4debe4b2b1fc84460d966c7",
+    "sha256": "2963a118ee00c5b054bf3f6dfb681e8edf2cf8e9962089b933c01b8619cc9d7c",
+    "bytes": 8166593,
+    "packaged_wasm_and_runtime": true,
+    "both_provenance_records_updated": true,
+    "lockfile_change": "Only the local SDK tarball integrity changed.",
+    "published": false
+  },
+  "privacy_and_operations": {
+    "existing_user_chats_read": false,
+    "existing_user_profile_accessed": false,
+    "production_database_accessed": false,
+    "production_inference_dispatched": false,
+    "paid_provider_canaries_run": false,
+    "release_version_changed": false,
+    "remote_source_pushed": false,
+    "source_merged": false,
+    "deployed": false,
+    "watchdog": {
+      "service": "active",
+      "phase": "monitoring",
+      "failures": 0,
+      "automatic_restarts_unchanged": 2
+    },
+    "temporary_lan_builder": "inactive"
+  },
+  "remaining_release_acceptance": [
+    "Publish reviewed source only when authorized. The local gateway dependency still needs a coordinated remote shared-client pin containing the Native cross-provider routing/progress fixes; do not commit a sibling-checkout override.",
+    "Build and authorize the new measured image worker containing the earlier Comfy restoration fix, with a correctly advanced workload generation/policy.",
+    "Build and authorize the newly measured gateway and ship its matching browser SDK and frontend together.",
+    "Complete actual attested Tinfoil and NEAR 1536-square image generation, five-reference editing, viewing, regeneration, cancellation and settled billing on the release candidates.",
+    "Qualify a data-preserving browser upgrade with existing inline images and generated-file references, including refresh and another browser.",
+    "Complete signed installer/upgrade acceptance on supported operating systems for the exact promoted candidate; local tests do not establish signed OS acceptance."
+  ],
+  "earlier_image_qualification": "cross-provider-images-local-2026-11-05.json",
+  "private_capture_sha256": {
+    "sdk-before.log": "3452518869ea4b2b4655f08221e8baa4c252aa308e30603544273c11d103b2b5",
+    "browser-before.log": "67c5c55c45a6e652fe62d156a938d943f68b639b2e60d881d01c643ec093dee2",
+    "vault-before.log": "c7626c84149d69dce817835ae5072f207b1c7c9da4eb2ece933234751c765973",
+    "backend-runtime-before.log": "1c267b357af63b53f93a5d277111d181f7934061b893b549b2bf6908e3b0bacb",
+    "backend-runtime-before-comfy.log": "04c9f4861ceaa2b5fde3050316bd171dd9a74ebba9365bc35d8d52682a5012cc",
+    "native-app-tests.log": "fd5591d8f4dfd3776695cbf0efc126d0d45766b2f36d18af2faaf86e901527d9",
+    "desktop-ui-tests.log": "4a8f6ccb342877ab7be1d217b115c68dba27128db9c1a969cad2494d4791d0e0",
+    "browser-tests.log": "202c190433aff16609645ace2fbd1ea347230e27e16dd7e08e05cca8bb883e80",
+    "browser-build.log": "0a4345f9b13e50c13cfeac6a8ed6d83590bbf49e9d5ba13346db922a834ff20e",
+    "browser-reliability.log": "14bcad847cb60d42de463642e70698b0d708ed94735d7b3200cafdf3c4cb9bcb",
+    "gateway-sdk-build.log": "4cba2fb71401300a89e1ee5320ea13e31e739d1ab6632f4c96f133601971f92f",
+    "gateway-sdk-typecheck.log": "64002753f9c4479980adcf63780e9c97d92572c6a5704dfa3f738a550eed8bd2",
+    "gateway-sdk-tests.log": "bf83ac23570fb3afc348c3fecb7ce9c4f60e8d270c61069a8c204177fcbbfb21",
+    "gateway-rust-tests.log": "14a59fbe91f58f0a3e69580abdc893183c1293f234f3e1f8a57bcaf9fdf5d567",
+    "gateway-clippy.log": "a85bef6244f9a0e0babc4f59948b90436f1fb287b04374743ced78d6cfa5ac9e",
+    "gateway-interop.log": "dc77e0a9131055b1dac83d613d9394ae9cad54b981e79fb174d7bb98216c8b65",
+    "backend-tests.log": "3a3f421085d6cec5da54c633a1ee28581af16d24e635f7f677f07abc1d908053",
+    "backend-runtime-tests.log": "7c6af6654cf8757a28ef12ba1106c0e5044f575f8265d9abda098b5a0ef92e73",
+    "pool-fixture-build.log": "8accd7f7d4e9524cbfd3dee197300c8f702e718a172e16014c9aac0225a097dd",
+    "pool-fixture-rebuild.log": "2c2c77c00f5c3b3865f47ad97b8303494befce21f06d74068e44d81b5f74fd5e",
+    "browser-install.log": "268503d49c076652cbcc87643377863bd2a913511853aa637f0b15515b9a5f09"
+  }
+}

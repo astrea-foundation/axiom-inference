@@ -1,0 +1,609 @@
+{
+  "schema": "axiom-direct-capacity-recovery-qa-v1",
+  "observed_at_utc": "2026-11-04T03:09:19.837226+00:00",
+  "status": "qualified",
+  "scope": "private operator deployment and isolated synthetic QA account; not production customer enrollment",
+  "source": {
+    "inference_root_commit": "b42c988915883b4bd3c4e7fb4ee333fbb37e7654",
+    "native_source_commit": "9fd7ac492d297bc76d074d858217ef5e4c6ed779"
+  },
+  "deployment": {
+    "instance_id": "a4ff5f03-e65d-4dbb-9162-e51531bad6ca",
+    "ip": "203.0.113.10",
+    "instance_type": "1RTXPRO6000.30V.CC",
+    "location": "FIN-03",
+    "origin": "https://axiom-worker.invalid:8443",
+    "generation": 12,
+    "policy_sequence": 18,
+    "policy_expires_at": null,
+    "deployment_digest": "30bf23389ec02e437ea93b9ea6168225506f010c05ef6c2f3fb237d3021bfa17",
+    "measurement": "368b74af7147ae7b5dcdcf89707e62217c08b9af1ad74afedf46afbf25920ba2d8953c0e81f9d8871b9b9ab193c0631d",
+    "release": {
+      "payload": "eyJib290Ijp7ImZpcm13YXJlX3NoYTI1NiI6ImZlYTE4NTViNmM5ODMzMjQyNDZlNmQzZmI2NjQyYmUyMDBjMGEzOGZkMTdiOTQ4ODRhNDUxMzBmZmIwYjNhODEiLCJndWVzdF9mZWF0dXJlcyI6MSwia2VybmVsX3NoYTI1NiI6IjlmNTVlZjcyNTMwNTVhOWNmNjhmOGEwNDMyM2M5M2RlYWQyZmNhNjE3Mzg2ZDg0MmZiZGU5Y2E3YjE3OGIyN2UiLCJ2Y3B1X3NpZyI6MTE1MzgxNzYsInZjcHVzIjozMH0sImJ1aWxkIjp7ImJhc2VfaW1hZ2UiOiJkb2NrZXIuaW8vbGlicmFyeS91YnVudHVAc2hhMjU2OjZhMDYxMTFjM2IwYTg2MDBmZWFkYjI3MGFlYzc3MWRjMjM5YmY0MDdiMjU2MjVmOTNmNDRhYjAwZTExZjRkM2MiLCJidWlsZGVyX2ltYWdlX3NoYTI1NiI6IjI4YTkwODlmYTRiYTI0YzE1MWIzZjhiYjA3OWQ5YWFkZjhkODcyMmYzOGY3NjVhMWNjOWQzN2ZmMWYyYjQ1MzUiLCJraW5kIjoibG9jYWwtb2NpIiwicmVjaXBlX3NoYTI1NiI6ImY3MjZkODU0YTA5OTc4NmFkNTZlMWZiN2JjNTg3MGQ4YmRiZDFlNWE3MWQ0ZmI2ZWI0ZmUyMGViOTZhYzY0MjkifSwiY2FwYWJpbGl0aWVzIjpbImNoYXQiLCJpbWFnZSIsInRvb2xzIiwidmlzaW9uIl0sImVuZ2luZV9jb25maWdfc2hhMjU2IjoiYjM1M2U0YTU3NjY1NzczNTZkN2M5ODk4ZGJmZTYyZDNmYzE2YzM5ZTljOTMzMzE4ODkxY2U3NjY0M2QwMmNjYyIsImdlbmVyYXRpb24iOjEyLCJtb2RlbF9tYW5pZmVzdCI6IjcwZjQ1NzRiY2VjNThlY2M1M2M1ZTMwNjgwZWFlZDFiMjk0MjNkZTAxM2FkNzQzNDc0NzgxMjUyZmVmZWI0ZmUiLCJvcmlnaW4iOiJodHRwczovL2F4aW9tLXdvcmtlci5pbnZhbGlkOjg0NDMiLCJyb290ZnMiOnsiZGF0YV9ieXRlcyI6OTY3MjM0MzU1Miwicm9vdF9oYXNoIjoiMjczMjIwYjNlNTBhZTY5YzlmMzVhMWU4YWVhMTkxNWE5MGVkYTQ4ZmYwMDRlNGViZTdmOTQyMWZiYjZiMmI4OCIsInNhbHQiOiI5NWQ3ZmVlMmVmYmM1NTgzNDk4ZTljY2NiZWMwMGNhOWJmZjUwZTRmNzFmMjVkZjRlMjRlNTJjY2UxNjUwM2NjIn0sInNjaGVtYSI6ImF4aW9tLWRpcmVjdC1yZWxlYXNlLXYxIiwic291cmNlX3NoYTI1NiI6ImUyM2Y2MTlmOTM5NTYyMjNiYWEyOTBiNmMyMTYwM2QwMDM5NDFlNjk4MDNiNzA3YzZiNDcwYTYzZDc2ODA3ZGIiLCJ3b3JrZXJfaWQiOiI1Njg2YzFkNmRlNjIwZmMyM2E0NTE0MWViODRlNjRkNSJ9",
+      "signature": "81d4c21fa4d6f87b74ab5d6ac7d2dd2afaf6bbcc617c23a4ab8c7c17fb921f8f2d1b6b50edb4a9ecafc1d1c320ff7eb0c27d63b4ffe364aab070c8bb3f4a5904"
+    },
+    "policy": {
+      "payload": "eyJhbWQiOnsibWluaW11bV90Y2IiOnsiYm9vdGxvYWRlciI6MywiZm1jIjoxLCJtaWNyb2NvZGUiOjk4LCJzbnAiOjYsInRlZSI6Mn0sInByb2R1Y3QiOiJUdXJpbiIsInJvb3Rfc2hhMjU2IjoiMWYwODQxNjFhNDRiYjZkOTM3NzhhOTA0ODc3ZDQ4MTljYWZhNWQwNWVmNDE5M2IyZGVkOWRkOWM3M2RkM2Y2YSJ9LCJleHBpcmVzX2F0IjpudWxsLCJpc3N1ZWRfYXQiOjE3OTM3NTg4NzEsIm1pbmltdW1fZ2VuZXJhdGlvbiI6MTIsIm52aWRpYV9hbmNob3JzIjpbIjJkZjg5MDdjZjRkNmMyNzdiODU1ZDQwN2VjMTc4YTY0OTkzMGE4ZTczZjcyOTRlOGZjZTY2ZTZlZTI3YzUxNzUiLCIzOGUzZGFmM2NkYmQ1MjQzYmIxNWRkNzk5M2VkY2RkODNhNzIzOGNiNjc0NWI5ODBmOGYzYmYwYTMxYTBkMzQzIl0sInJlbGVhc2VzIjpbeyJkZXBsb3ltZW50X2RpZ2VzdCI6IjMwYmYyMzM4OWVjMDJlNDM3ZWE5M2I5ZWE2MTY4MjI1NTA2ZjAxMGMwNWVmNmMyZjNmYjIzN2QzMDIxYmZhMTciLCJtZWFzdXJlbWVudCI6IjM2OGI3NGFmNzE0N2FlN2I1ZGNkY2Y4OTcwN2U2MjIxN2MwOGI5YWYxYWQ3NGFmZWRmNDZhZmJmMjU5MjBiYTJkODk1M2MwZTgxZjlkODg3MWI5YjlhYjE5M2MwNjMxZCJ9XSwicmV2b2tlZF9kZXBsb3ltZW50cyI6WyIwMDIyMWU2OWE4OGI5NDM0NzM3MTNiYjA1N2NhZTMwZTg5MWZlNjdmOTRhNmNhOTJmYWM3NzkyNGQyODc1YzM2IiwiMDczZTk2YzkxMTgxNGRiOTQ0NzVhYTZhZDA2MmNiYjQwMjVkZWU4NTRkMjJmMDY4Yzc0NThmN2EwOWI4ZDVkNiIsIjE0ZGM3OGMwNTVhYjMxNmVkZDA0MzA5OGRlOGFhNWE1NmRmYzcwNGQ4YTVlMjA0MDA1OGY0YzJlMTIwZGI5YjAiLCIyMDBkYjc1MDVlNDFmYzdlZmFhMTVlMjY4MGRlMzVkZjdjYTJkYmRiZmQ5MDYyM2U2M2U1NGI3YTIwMjA4NmNlIiwiMmE4N2MyNGFiOTQ5YTc5ZGZmNTc2Y2RlNjhmMTM5MzhiNWYyMWJjNGFjMTgxNmE1YzhhMjU0ZGZlYjU5ZTk1ZCIsIjJmNjYxNjgxNjg2MDE0Y2RhNTI1YzliNjE5ZDc4ZTFjNzVjZmY0MDkwODk5ODk0YjZiMTI2MTNmY2JkOTNmNGIiLCI0NjJjNzM0OGE2ODI3NDk0ZGUwMmRmZDYwMDU4M2MyYzFhZDRlNTcyYTFmYzFjZGRhMTk3NTZjNTZjYTcxNzdhIiwiNTUyYzljOGRkZmMwZjExMmFkMjZkZGQ4YWVmMTUwNGRhNjYxMzJiNDFmZjc3ZWU5NjliZmNmMDNkNzJiMWUxMCIsIjU1OTJhYjY0NGY5ODEzYWU1ODg4MDhiY2FkZGRjOWNiYmQxMWZhZDk5MzliNDRjMGQzOGQ3M2UwYWUwNmJhNmUiLCI5MjFjZjRlZGM5YWI1OTEzODZhMGM0ZjUxMjdlMGJjMjVlNTQ3NjNiNTliOWE1NDUxYTcxYmE3YmU4NTU0ZTczIiwiYWJmMzRjZTM3Zjc2YjE5M2RkYWFjY2YxM2M1ZGJkYTU1NzllYjFkNmFiOGMxN2NhOGMzNWJlZmYzNWE3MjU0ZiIsImI3MjJmZDBhNTQyNGFkODUxNWU3ZGIzYjRiNjc4MzMwZjFjYzZmNWM5ZTNhOWQ0NTg1ZGNmZmQwNzQxY2VkZDQiXSwic2NoZW1hIjoiYXhpb20tZGlyZWN0LXBvbGljeS12MSIsInNlcXVlbmNlIjoxOH0",
+      "signature": "70489f038195cdd13d330ca7c02045e44fdda0a1d46b3cb5441813410eba2a5af2f4759ac205c1bd6bd9abe835daf0080947e15a98e73699bf07b2fd5c2d2000"
+    },
+    "boot_build_receipt": {
+      "payload": "eyJib290X2ZpbGVzIjp7ImJ1aWxkX2Jvb3QucHkiOiIwMzNlNWEzNzY4Yjk4OTU1NWE4ZGUyMWExNDIzNTZhNTUxNDMzOWViY2Y1MTUyZWJlYmIxZGRhNWE5NTEwMzVkIiwiaW5pdCI6IjMxYWZhNzBiYmZmYzY0MTAxOGUxMTExODYxYjExNDIzMGQzMDk5NGE1MTdjODc4ZDViZmI1MDdmNDk4Njk3NjEifSwiYm9vdF9zb3VyY2Vfc2hhMjU2IjoiZTIzZjYxOWY5Mzk1NjIyM2JhYTI5MGI2YzIxNjAzZDAwMzk0MWU2OTgwM2I3MDdjNmI0NzBhNjNkNzY4MDdkYiIsImJ1aWxkZXJfaW1hZ2UiOiJzaGEyNTY6MjhhOTA4OWZhNGJhMjRjMTUxYjNmOGJiMDc5ZDlhYWRmOGQ4NzIyZjM4Zjc2NWExY2M5ZDM3ZmYxZjJiNDUzNSIsImNvbW1hbmRfbGluZV9zaGEyNTYiOiI2ZDgxY2EwNmY1NjkwYWY1NDAyYjIwMzQ0ZDhhN2I2MWYxMzJkODE1ZmJjMTYwMzdkNTZmMjAzZDhkNzg5ZTk5IiwiZGVwbG95bWVudF9kaWdlc3QiOiIzMGJmMjMzODllYzAyZTQzN2VhOTNiOWVhNjE2ODIyNTUwNmYwMTBjMDVlZjZjMmYzZmIyMzdkMzAyMWJmYTE3IiwiZmlybXdhcmVfc2hhMjU2IjoiZmVhMTg1NWI2Yzk4MzMyNDI0NmU2ZDNmYjY2NDJiZTIwMGMwYTM4ZmQxN2I5NDg4NGE0NTEzMGZmYjBiM2E4MSIsImd1ZXN0X2ZlYXR1cmVzIjoxLCJpbml0cmRfc2hhMjU2IjoiMzBkZGYzNzczN2U1MTc1ZDk0ZTEzMDMyNGY1ODk5NzVlMzIzNDZjM2E0MzA5ZGMzMWJkMjlhNTU5NGJkMmJjNiIsImtlcm5lbF9zaGEyNTYiOiI5ZjU1ZWY3MjUzMDU1YTljZjY4ZjhhMDQzMjNjOTNkZWFkMmZjYTYxNzM4NmQ4NDJmYmRlOWNhN2IxNzhiMjdlIiwibWVhc3VyZW1lbnQiOiIzNjhiNzRhZjcxNDdhZTdiNWRjZGNmODk3MDdlNjIyMTdjMDhiOWFmMWFkNzRhZmVkZjQ2YWZiZjI1OTIwYmEyZDg5NTNjMGU4MWY5ZDg4NzFiOWI5YWIxOTNjMDYzMWQiLCJyb290X3NvdXJjZV9zaGEyNTYiOiJlMjNmNjE5ZjkzOTU2MjIzYmFhMjkwYjZjMjE2MDNkMDAzOTQxZTY5ODAzYjcwN2M2YjQ3MGE2M2Q3NjgwN2RiIiwic2NoZW1hIjoiYXhpb20tZGlyZWN0LWJvb3QtYnVpbGQtdjEiLCJ2Y3B1X3NpZyI6MTE1MzgxNzYsInZjcHVzIjozMH0",
+      "signature": "425decd3b698952d4298fee4351ab5122ae67997053246fd85519d8d8e8ed97d95a16de30b3c8eb64e3a10a4c1108b671e7548be48a5a8e03d315f039a17880f"
+    }
+  },
+  "limits": {
+    "max_running_sequences": 4,
+    "max_context_per_chat": 32768,
+    "reserved_token_budget": 65536,
+    "chat_reservation": "verified tokenizer input plus maximum output",
+    "max_waiting": 8,
+    "max_wait_seconds": 30,
+    "max_active_or_waiting_per_signed_account": 2,
+    "max_images_running": 1,
+    "default_image_dimensions": [
+      1536,
+      1536
+    ],
+    "max_reference_images": 5
+  },
+  "checks": {
+    "python_tests_passed": 95,
+    "rust_tests_passed": 54,
+    "native_direct_tests_passed": 11,
+    "native_build_passed": true,
+    "clippy_passed_with_existing_argument_count_exception": true,
+    "thinking": "on",
+    "private_signing_keys_copied_to_builder_worker_or_watchdog": false,
+    "existing_operator_chat_content_read": false
+  },
+  "live": {
+    "initial_attestation": {
+      "capabilities": [
+        "chat",
+        "image",
+        "tools",
+        "vision"
+      ],
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "expires_at": 1793760101,
+      "generation": 12,
+      "hardware_verified": true,
+      "policy_sequence": 18,
+      "worker": {
+        "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+        "deployment_digest": "30bf23389ec02e437ea93b9ea6168225506f010c05ef6c2f3fb237d3021bfa17",
+        "encryption_key": "0b2bbff2971b66481251f0159b2c0a17f4a56a92861a62b2b0a618272d19ca6d",
+        "evidence_profile": "axiom-snp-nvidia-v1",
+        "identity_key": "1fdbb249b8c1c40c5498bb57f5b2c8e695d9ff5c9c2b50b6b972ffa4a7d34ce2",
+        "logical_origin": "https://axiom-worker.invalid:8443",
+        "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+        "worker_id": "5686c1d6de620fc23a45141eb84e64d5"
+      },
+      "workload_binding_verified": true
+    },
+    "cold_start": {
+      "submitted": "start",
+      "started_at_unix": 1793759305.2050529,
+      "generation": 12,
+      "policy_sequence": 18
+    },
+    "independent_four": {
+      "requests": [
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 0,
+          "ms": 29987,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 2415,
+            "admission_reused": false,
+            "first_frame_ms": 5195,
+            "first_reasoning_ms": null,
+            "first_text_ms": 10451,
+            "proof_reused": false,
+            "total_ms": 29987,
+            "verification_ms": 2159
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 859,
+            "reasoning_tokens": 54
+          }
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 1,
+          "ms": 30193,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 2392,
+            "admission_reused": false,
+            "first_frame_ms": 5490,
+            "first_reasoning_ms": null,
+            "first_text_ms": 10705,
+            "proof_reused": false,
+            "total_ms": 30193,
+            "verification_ms": 2181
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 866,
+            "reasoning_tokens": 61
+          }
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 2,
+          "ms": 30201,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 1908,
+            "admission_reused": false,
+            "first_frame_ms": 5186,
+            "first_reasoning_ms": null,
+            "first_text_ms": 10705,
+            "proof_reused": false,
+            "total_ms": 30201,
+            "verification_ms": 2666
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 868,
+            "reasoning_tokens": 63
+          }
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 3,
+          "ms": 30123,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 1899,
+            "admission_reused": false,
+            "first_frame_ms": 5212,
+            "first_reasoning_ms": null,
+            "first_text_ms": 10524,
+            "proof_reused": false,
+            "total_ms": 30123,
+            "verification_ms": 2675
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 861,
+            "reasoning_tokens": 56
+          }
+        }
+      ],
+      "synthetic_only": true,
+      "thinking": "on"
+    },
+    "independent_fourteen": {
+      "requests": [
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 0,
+          "ms": 25189,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 1029,
+            "admission_reused": false,
+            "first_frame_ms": 3908,
+            "first_reasoning_ms": null,
+            "first_text_ms": 5584,
+            "proof_reused": false,
+            "total_ms": 25189,
+            "verification_ms": 2115
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 867,
+            "reasoning_tokens": 62
+          }
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 1,
+          "ms": 42110,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 802,
+            "admission_reused": false,
+            "first_frame_ms": 4582,
+            "first_reasoning_ms": null,
+            "first_text_ms": 22541,
+            "proof_reused": false,
+            "total_ms": 42110,
+            "verification_ms": 3473
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 885,
+            "reasoning_tokens": 80
+          }
+        },
+        {
+          "code": "QUEUE_TIMEOUT",
+          "index": 2,
+          "ms": 35842,
+          "status": "busy"
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 3,
+          "ms": 24340,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 593,
+            "admission_reused": false,
+            "first_frame_ms": 3145,
+            "first_reasoning_ms": null,
+            "first_text_ms": 4775,
+            "proof_reused": false,
+            "total_ms": 24340,
+            "verification_ms": 2146
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 866,
+            "reasoning_tokens": 61
+          }
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 4,
+          "ms": 45457,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 1028,
+            "admission_reused": false,
+            "first_frame_ms": 4752,
+            "first_reasoning_ms": null,
+            "first_text_ms": 26018,
+            "proof_reused": false,
+            "total_ms": 45457,
+            "verification_ms": 2661
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 865,
+            "reasoning_tokens": 60
+          }
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 5,
+          "ms": 46440,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 1006,
+            "admission_reused": false,
+            "first_frame_ms": 5001,
+            "first_reasoning_ms": null,
+            "first_text_ms": 27014,
+            "proof_reused": false,
+            "total_ms": 46440,
+            "verification_ms": 3195
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 873,
+            "reasoning_tokens": 68
+          }
+        },
+        {
+          "code": "QUEUE_TIMEOUT",
+          "index": 6,
+          "ms": 35505,
+          "status": "busy"
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 7,
+          "ms": 20478,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 633,
+          "timings": {
+            "admission_ms": 709,
+            "admission_reused": false,
+            "first_frame_ms": 3769,
+            "first_reasoning_ms": null,
+            "first_text_ms": 5268,
+            "proof_reused": false,
+            "total_ms": 20477,
+            "verification_ms": 2662
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 680,
+            "reasoning_tokens": 54
+          }
+        },
+        {
+          "code": "WORKER_BUSY",
+          "index": 8,
+          "ms": 7408,
+          "status": "busy"
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 9,
+          "ms": 25717,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 813,
+          "timings": {
+            "admission_ms": 620,
+            "admission_reused": false,
+            "first_frame_ms": 4231,
+            "first_reasoning_ms": null,
+            "first_text_ms": 6049,
+            "proof_reused": false,
+            "total_ms": 25717,
+            "verification_ms": 3170
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 876,
+            "reasoning_tokens": 71
+          }
+        },
+        {
+          "code": "QUEUE_TIMEOUT",
+          "index": 10,
+          "ms": 35854,
+          "status": "busy"
+        },
+        {
+          "code": "WORKER_BUSY",
+          "index": 11,
+          "ms": 6944,
+          "status": "busy"
+        },
+        {
+          "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+          "canary_present": true,
+          "index": 12,
+          "ms": 46666,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 813,
+          "timings": {
+            "admission_ms": 973,
+            "admission_reused": false,
+            "first_frame_ms": 5267,
+            "first_reasoning_ms": null,
+            "first_text_ms": 27259,
+            "proof_reused": false,
+            "total_ms": 46666,
+            "verification_ms": 3495
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 862,
+            "reasoning_tokens": 57
+          }
+        },
+        {
+          "code": "QUEUE_TIMEOUT",
+          "index": 13,
+          "ms": 36027,
+          "status": "busy"
+        }
+      ],
+      "synthetic_only": true,
+      "thinking": "on"
+    },
+    "burst_status_counts": {
+      "succeeded": 8,
+      "busy": 6
+    },
+    "burst_busy_codes": {
+      "QUEUE_TIMEOUT": 4,
+      "WORKER_BUSY": 2
+    },
+    "native_busy_ui": {
+      "authenticated_busy_displayed": true,
+      "thinking": "enabled",
+      "inference_replayed": false,
+      "screenshot_sha256": "e873496e6df9179dfb0f57332a87505a5c2184bcb0b47e06cbd3c3a6ca60830b"
+    },
+    "active_disconnect": {
+      "cancelled": {
+        "requests": [
+          {
+            "index": 0,
+            "ms": 2422,
+            "status": "synthetic-cancelled"
+          }
+        ],
+        "synthetic_only": true,
+        "thinking": "on"
+      },
+      "subsequent_customer": {
+        "requests": [
+          {
+            "boot_id": "75afb4932f79e75e2f29a1a8503c61c7056b92d1013b9ac409da873632d7c9e1",
+            "canary_present": true,
+            "index": 0,
+            "ms": 20503,
+            "policy_sequence": 18,
+            "status": "succeeded",
+            "text_bytes": 812,
+            "timings": {
+              "admission_ms": 0,
+              "admission_reused": true,
+              "first_frame_ms": 1014,
+              "first_reasoning_ms": null,
+              "first_text_ms": 2630,
+              "proof_reused": true,
+              "total_ms": 20503,
+              "verification_ms": 0
+            },
+            "usage": {
+              "image_pixels": 0,
+              "image_steps": 0,
+              "input_tokens": 62,
+              "output_tokens": 868,
+              "reasoning_tokens": 63
+            }
+          }
+        ],
+        "synthetic_only": true,
+        "thinking": "on"
+      },
+      "same_boot": true,
+      "healthy_worker_restarted": false
+    },
+    "five_reference_image": {
+      "width": 1536,
+      "height": 1536,
+      "reference_count": 5,
+      "default_size_arguments_omitted": true,
+      "response_verified": true,
+      "settled": true,
+      "thinking": "enabled",
+      "sha256": "b9052bddb4149451e06b19e102a574c14df1572259c3c96b26fa7aeb2c6c143c",
+      "duration_ms": 36880
+    }
+  },
+  "recovery": {
+    "watchdog_host": "builder@192.0.2.10",
+    "service": "axiom-verda-watchdog.service",
+    "enabled_at_boot": true,
+    "linger_enabled": true,
+    "cloud_api_credential_only": true,
+    "systemd_watchdog_process_restart_test_passed": true,
+    "maximum_queue_overload_is_not_liveness_failure": true,
+    "startup_grace_seconds": 1200,
+    "maximum_recovery_cycles_per_hour": 3,
+    "maximum_consecutive_failed_cycles": 3,
+    "forced_vm_failure": {
+      "forced_at_unix": 1793760907.4363048,
+      "action": "force_shutdown",
+      "instance_id": "a4ff5f03-e65d-4dbb-9162-e51531bad6ca",
+      "one_submission_only": true,
+      "original_active_operations": 0,
+      "offline_observed_at_unix": 1793760964.735779
+    },
+    "lan_start_event_unix": 1793760993,
+    "fresh_independent_attestation": {
+      "capabilities": [
+        "chat",
+        "image",
+        "tools",
+        "vision"
+      ],
+      "evidence_profile": "axiom-snp-nvidia-v1",
+      "expires_at": 1793761783,
+      "generation": 12,
+      "hardware_verified": true,
+      "policy_sequence": 18,
+      "worker": {
+        "boot_id": "167d12895d63a0500e956852ca2b0d231efbe8842ec4ad68a822fe0fb4d02f66",
+        "deployment_digest": "30bf23389ec02e437ea93b9ea6168225506f010c05ef6c2f3fb237d3021bfa17",
+        "encryption_key": "aea85320d88de68a0697c56d4321cfc854a75d23ef47ecfbfc3f9372052c8a72",
+        "evidence_profile": "axiom-snp-nvidia-v1",
+        "identity_key": "48b75fac5af82cd1454f462594c2f861c8a94d3f87213098fae1ba7264207b39",
+        "logical_origin": "https://axiom-worker.invalid:8443",
+        "model_manifest": "70f4574bcec58ecc53c5e30680eaed1b29423de013ad743474781252fefeb4fe",
+        "worker_id": "5686c1d6de620fc23a45141eb84e64d5"
+      },
+      "workload_binding_verified": true
+    },
+    "post_recovery_completion": {
+      "requests": [
+        {
+          "boot_id": "167d12895d63a0500e956852ca2b0d231efbe8842ec4ad68a822fe0fb4d02f66",
+          "canary_present": true,
+          "index": 0,
+          "ms": 42172,
+          "policy_sequence": 18,
+          "status": "succeeded",
+          "text_bytes": 812,
+          "timings": {
+            "admission_ms": 0,
+            "admission_reused": true,
+            "first_frame_ms": 809,
+            "first_reasoning_ms": null,
+            "first_text_ms": 24117,
+            "proof_reused": true,
+            "total_ms": 42172,
+            "verification_ms": 0
+          },
+          "usage": {
+            "image_pixels": 0,
+            "image_steps": 0,
+            "input_tokens": 62,
+            "output_tokens": 866,
+            "reasoning_tokens": 61
+          }
+        }
+      ],
+      "synthetic_only": true,
+      "thinking": "on"
+    },
+    "boot_and_worker_keys_changed": true,
+    "mac_submitted_start_action": false,
+    "timings": {
+      "initial_cold_boot_seconds": 554.0,
+      "fault_to_lan_start_seconds": 85.6,
+      "lan_start_to_ready_seconds": 548.4,
+      "fault_to_ready_seconds": 633.9
+    },
+    "controlled_failure_qualified": true
+  }
+}

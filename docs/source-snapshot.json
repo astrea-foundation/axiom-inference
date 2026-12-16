@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "review_date": "2026-10-22",
+  "scope": "Selected local source bytes supporting the proposed confidential inference architecture; not a release manifest or a security qualification.",
+  "source_revision_note": "Desktop and web-gateway directories have no local .git metadata. Gateway Cargo dependency pins do not establish the revision of the neighboring Desktop snapshot.",
+  "files": [
+    {
+      "repository": "axiom-desktop",
+      "path": "AGENTS.md",
+      "bytes": 4078,
+      "sha256": "545c477f2a79d9d8e328d42f24a6f105a2dc3e350cbae5cc3ec4412a62a2d9f1"
+    },
+    {
+      "repository": "axiom-desktop",
+      "path": "crates/axiom-secure-client/Cargo.toml",
+      "bytes": 1932,
+      "sha256": "856b555bb0daeac561099c7ee9a036ace55cf47378992967820ba303f1d6ed7c"
+    },
+    {
+      "repository": "axiom-desktop",
+      "path": "crates/axiom-secure-client/src/provider.rs",
+      "bytes": 10951,
+      "sha256": "c3169ba14ebc277bcb1f61c6b1fc2f0d3d3e7fd616afd576fd7373e73d6733ba"
+    },
+    {
+      "repository": "axiom-desktop",
+      "path": "crates/axiom-secure-client/src/security.rs",
+      "bytes": 8671,
+      "sha256": "789a0965a966b990581ff6d129c562a8735748d29d5f746b8eae07243d49e267"
+    },
+    {
+      "repository": "axiom-desktop",
+      "path": "crates/axiom-secure-client/src/lease.rs",
+      "bytes": 8176,
+      "sha256": "9ca75b621c9f64668c00386f97d5891e3dc894a4f1b9b8de7bf84592dce2c325"
+    },
+    {
+      "repository": "axiom-desktop",
+      "path": "crates/axiom-secure-client/src/providers/tinfoil/mod.rs",
+      "bytes": 30585,
+      "sha256": "cbcfe23923c6e3dec2801bbd326f33ed1d92d4dca41abab8fab8a71b18e10634"
+    },
+    {
+      "repository": "axiom-desktop",
+      "path": "docs/protocols/tinfoil-ehbp-v1.md",
+      "bytes": 10036,
+      "sha256": "779f63747567dad42217c05a08941100879183b110c453b704b23b1f6355f292"
+    },
+    {
+      "repository": "axiom-desktop",
+      "path": "docs/protocols/near-v3.md",
+      "bytes": 6237,
+      "sha256": "14fbb9df2a4f777ae5148956184e7d662afddbeb1a74b3ff7c89bd6ddacc76f9"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "AGENTS.md",
+      "bytes": 3944,
+      "sha256": "ef2d8ae151e9e29aefd6541ecd193452371f2f90f8df1f5c61636a207600d388"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "Cargo.toml",
+      "bytes": 1824,
+      "sha256": "1e7e5dc33bc92014d2c02c4b0c9758ec7d08bb67d3b6467924fa26df9776f852"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "Dockerfile",
+      "bytes": 1649,
+      "sha256": "e90d1db4798e1ba8403b324ab132819820624d7eb8af8c8119a140e5467633ea"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "tinfoil-config.yml",
+      "bytes": 2414,
+      "sha256": "d39996a0e9ca9ef73f928b2066689dc9cef266e21c48d86d89080ec9296cf7fb"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "docs/architecture.md",
+      "bytes": 4050,
+      "sha256": "f79ab582e5edd775fe6964b8eb8e81d4f0c9ab3933e1ea128436a472710235d1"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "docs/protocol.md",
+      "bytes": 6116,
+      "sha256": "8bc620d48156df5eb9438c0d3d56855f86178254d730d20c8b62086fab176651"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "crates/axiom-gateway-protocol/src/authorization.rs",
+      "bytes": 3371,
+      "sha256": "dc9d5be2dd8bd2bc7556c1b11027221f953731706dffdadfcb95d21b5e99499f"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "crates/axiom-web-gateway/src/service.rs",
+      "bytes": 27214,
+      "sha256": "163cb45320e84a453d9b6ac3d6ece32ac0294febc9ed1b82f63f4f08aebf8263"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "crates/axiom-web-gateway/src/transport.rs",
+      "bytes": 10215,
+      "sha256": "ae95772cfc6c32e079fb2944abfef5bf5edab8d3dc587ace54dcbc2fed074b5e"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "crates/axiom-web-gateway/src/attestation.rs",
+      "bytes": 10093,
+      "sha256": "16ec15583989a77032a3a9157f4b14d1ec546c63f6bd9b0119eb25c48f3280cf"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "verifier/gateway/verify.go",
+      "bytes": 10475,
+      "sha256": "40d15d2e68143c7d8f874669cff58f4bad3e738dc559eb9ab8b4c8007b39c4b2"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "sdk/src/index.ts",
+      "bytes": 10491,
+      "sha256": "f92004e3fea528d0ad83fd8ef84b3f900b1d897fd3c7e673365e4c252c021a30"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "sdk/src/transport.ts",
+      "bytes": 1697,
+      "sha256": "8df40cd9e0674dad4e26882fe504919a66701e237c93fe31c520698ee6ff0ede"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "sdk/src/frames.ts",
+      "bytes": 2674,
+      "sha256": "2399f64ec5634b351ebcb766fc2d678c89688360d0ba375c54daa6e27e631709"
+    },
+    {
+      "repository": "axiom-web-gateway",
+      "path": "sdk/test/frames.test.ts",
+      "bytes": 2403,
+      "sha256": "1edd6581fdbbb7f43f824cdccee279a74c712b43678178d95a50ecdd3fe77478"
+    },
+    {
+      "repository": "axiom-platform",
+      "path": "AGENTS.md",
+      "bytes": 7234,
+      "sha256": "2188ed95e04b2f18c57e0a4d0b0e434d1b20bf0052e3990bed1b900909a77ede"
+    },
+    {
+      "repository": "axiom-inference",
+      "path": "llm/README.md",
+      "bytes": 3820,
+      "sha256": "243b8d0212981fb1e7e24408244d99f6c88655129711ddb25b251bb1422fe124"
+    },
+    {
+      "repository": "axiom-inference",
+      "path": "image/config/models.json",
+      "bytes": 1775,
+      "sha256": "8d18be039fe2dece74df95edb1f2e15a35ad701194e6f0f373783f9507cac590"
+    }
+  ]
+}
