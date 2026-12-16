@@ -159,13 +159,21 @@ impl VerifiedWorker {
     }
     #[cfg(test)]
     pub(crate) fn for_cache_test(worker: WorkerIdentity, expires_at: u64) -> Self {
+        Self::for_cache_test_with_capabilities(worker, expires_at, vec!["chat".into()])
+    }
+    #[cfg(test)]
+    pub(crate) fn for_cache_test_with_capabilities(
+        worker: WorkerIdentity,
+        expires_at: u64,
+        capabilities: Vec<String>,
+    ) -> Self {
         Self {
             worker,
             verified_at: super::now(),
             expires_at,
             policy_sequence: 1,
             generation: 1,
-            capabilities: vec!["chat".into()],
+            capabilities,
             public_evidence: None,
         }
     }

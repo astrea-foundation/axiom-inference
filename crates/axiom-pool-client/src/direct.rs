@@ -188,6 +188,13 @@ fn execution_proof_horizon(operation: Operation, deadline: u64, now_secs: u64) -
         deadline
     }
 }
+const fn exchange_proof_floor(long_media: bool, deadline: u64, now_secs: u64) -> u64 {
+    if long_media {
+        now_secs.saturating_add(5)
+    } else {
+        deadline
+    }
+}
 
 fn execution_request_id(value: Option<&str>) -> Result<String> {
     match value {
@@ -1198,11 +1205,7 @@ impl DirectClient {
         let plaintext = Zeroizing::new(serde_json::to_vec(&envelope)?);
         ensure!(
             verified.expires_at()
-                > if video_operation {
-                    now() + 5
-                } else {
-                    grant.binding.limits.deadline
-                },
+                > exchange_proof_floor(long_media, grant.binding.limits.deadline, now()),
             "fresh evidence required for the complete bounded request"
         );
         let (wire, context, response) = if cfg.binary_exchange {
@@ -2076,20 +2079,140 @@ mod tests {
             execution_proof_horizon(Operation::Image, t + 180, t),
             t + 180
         );
+        assert_eq!(exchange_proof_floor(false, t + 180, t), t + 180);
 
         // Quality / Ultra 25-step image (300s) exceeds a 240s attestation proof,
-        // so it uses the 90s horizon with mid-stream proof renewal just like video.
+        // so it uses the 90s horizon and 5s pre-exchange floor with mid-stream
+        // proof renewal just like video.
         assert!(is_long_media_execution(Operation::Image, t + 300, t));
         assert_eq!(
             execution_proof_horizon(Operation::Image, t + 300, t),
             t + 90
         );
+        assert_eq!(exchange_proof_floor(true, t + 300, t), t + 5);
 
-        // Video (480s) continues using the 90s horizon with mid-stream renewal.
+        // Video (480s) continues using the 90s horizon and 5s pre-exchange floor.
         assert!(is_long_media_execution(Operation::Video, t + 480, t));
         assert_eq!(
             execution_proof_horizon(Operation::Video, t + 480, t),
             t + 90
+        );
+        assert_eq!(exchange_proof_floor(true, t + 480, t), t + 5);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn quality_image_300s_reaches_exchange_with_240s_worker_proof() {
+        use std::os::unix::fs::PermissionsExt as _;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let reached_exchange = Arc::new(AtomicBool::new(false));
+        let reached_flag = Arc::clone(&reached_exchange);
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut hello = [0u8; 16];
+            if stream.read(&mut hello).unwrap_or(0) > 0 {
+                reached_flag.store(true, Ordering::SeqCst);
+            }
+        });
+
+        let mut pkcs8_der = hex::decode("302e020100300506032b657004220420").unwrap();
+        pkcs8_der.extend_from_slice(&[7u8; 32]);
+        let pem = format!(
+            "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n",
+            STANDARD.encode(&pkcs8_der)
+        );
+        let key_path = std::env::temp_dir().join(format!(
+            "axiom-quality-image-test-{}.pem",
+            axiom_pool_protocol::random_id()
+        ));
+        std::fs::write(&key_path, pem.as_bytes()).unwrap();
+        std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        let worker_enc = axiom_pool_protocol::crypto::Identity::from_bytes(&[9u8; 32]).unwrap();
+        let worker_id_key = ed25519_dalek::SigningKey::from_bytes(&[11u8; 32]);
+        let worker_origin = format!("https://127.0.0.1:{}", addr.port());
+        let expected_worker = WorkerIdentity {
+            worker_id: "11".repeat(16),
+            boot_id: "12".repeat(32),
+            encryption_key: worker_enc.public_key,
+            identity_key: hex::encode(worker_id_key.verifying_key().as_bytes()),
+            model_manifest: "15".repeat(32),
+            logical_origin: worker_origin.clone(),
+            evidence_profile: "axiom-snp-nvidia-v1".into(),
+            deployment_digest: "16".repeat(32),
+        };
+
+        let cfg: DirectConfig = serde_json::from_value(json!({
+            "origin": worker_origin,
+            "connect_ip": "127.0.0.1",
+            "model_manifest": "15".repeat(32),
+            "issuer_key_file": key_path.to_str().unwrap(),
+            "image_generation": true,
+            "binary_exchange": true,
+            "verifier": {
+                "binary": "/not-run",
+                "binary_sha256": "22".repeat(32),
+                "publisher_key": "33".repeat(32),
+                "minimum_policy_sequence": 1
+            }
+        }))
+        .unwrap();
+        let client = DirectClient::new(cfg).unwrap();
+        let expiry = now() + 240;
+        *client.connection.write().await = Some((
+            VerifiedWorker::for_cache_test_with_capabilities(
+                expected_worker.clone(),
+                expiry,
+                vec!["image".into()],
+            ),
+            reqwest::Client::new(),
+        ));
+        *client.admission.write().await = Some((expected_worker, expiry));
+
+        let result = client
+            .execute_with_options(
+                Input::Image {
+                    prompt: "a detailed architectural blueprint".into(),
+                    references: Vec::new(),
+                    uncensored: false,
+                    width: 1280,
+                    height: 1280,
+                    steps: 25,
+                    seed: 42,
+                },
+                Limits {
+                    context_tokens: 8192,
+                    output_tokens: 1,
+                    input_bytes: 1024 * 1024,
+                    output_bytes: 64 * 1024 * 1024,
+                    image_pixels: 1280 * 1280,
+                    image_steps: 25,
+                    input_image_pixels: 0,
+                    video: None,
+                    deadline: now() + 300,
+                },
+                ExecutionOptions::default(),
+                |_| async { Ok(()) },
+                CancellationToken::new(),
+            )
+            .await;
+        let _ = std::fs::remove_file(&key_path);
+        server.join().unwrap();
+        let Err(err) = result else {
+            panic!("expected mock worker 503 after reaching /v1/exchange");
+        };
+        assert!(
+            reached_exchange.load(Ordering::SeqCst),
+            "300s quality image failed before /v1/exchange: {err:#}"
         );
     }
 }
