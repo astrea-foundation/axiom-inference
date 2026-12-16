@@ -168,6 +168,27 @@ pub struct ExecutionOptions<'a> {
     pub video_queue_deadline: Option<tokio::time::Instant>,
 }
 
+const fn execution_deadline_limit(operation: Operation) -> u64 {
+    match operation {
+        Operation::Video => 480,
+        Operation::Image => 300,
+        Operation::Chat => 180,
+    }
+}
+
+const fn is_long_media_execution(operation: Operation, deadline: u64, now_secs: u64) -> bool {
+    matches!(operation, Operation::Video)
+        || (matches!(operation, Operation::Image) && deadline > now_secs.saturating_add(180))
+}
+
+fn execution_proof_horizon(operation: Operation, deadline: u64, now_secs: u64) -> u64 {
+    if is_long_media_execution(operation, deadline, now_secs) {
+        deadline.min(now_secs.saturating_add(90))
+    } else {
+        deadline
+    }
+}
+
 fn execution_request_id(value: Option<&str>) -> Result<String> {
     match value {
         Some(value) => {
@@ -969,15 +990,13 @@ impl DirectClient {
             );
         }
         let image_operation = operation == Operation::Image;
+        let started_secs = now();
         ensure!(
-            limits.deadline <= now() + if video_operation { 480 } else { 180 },
+            limits.deadline <= started_secs.saturating_add(execution_deadline_limit(operation)),
             "direct execution deadline exceeds limit"
         );
-        let proof_horizon = if video_operation {
-            limits.deadline.min(now() + 90)
-        } else {
-            limits.deadline
-        };
+        let long_media = is_long_media_execution(operation, limits.deadline, started_secs);
+        let proof_horizon = execution_proof_horizon(operation, limits.deadline, started_secs);
         ensure!(
             options.image_queue_deadline.is_none() || image_operation && self.account.is_some(),
             "invalid image queue offer"
@@ -1235,14 +1254,15 @@ impl DirectClient {
         loop {
             let deadline = grant.binding.limits.deadline;
             ensure!(deadline > now(), "execution expired");
-            if video_operation {
+            if long_media {
+                let required_capability = if video_operation { "video" } else { "image" };
                 if verified.expires_at() <= now() + 60 {
                     let (fresh, _, _) = self.verified_until(now() + 90, cancel).await?;
                     ensure!(
                         fresh.identity() == &expected
                             && fresh.policy_sequence() >= verified.policy_sequence()
-                            && fresh.supports("video"),
-                        "worker changed during video"
+                            && fresh.supports(required_capability),
+                        "worker changed during media execution"
                     );
                     verified = fresh;
                 }
@@ -1253,7 +1273,7 @@ impl DirectClient {
             }
             let next = tokio::select! {
                 next = stream.next() => next,
-                _ = tokio::time::sleep(Duration::from_secs(5)), if video_operation => continue,
+                _ = tokio::time::sleep(Duration::from_secs(5)), if long_media => continue,
             };
             let Some(bytes) = next else { break };
             ensure!(verified.expires_at() > now(), "proof expired during stream");
@@ -2041,5 +2061,26 @@ mod tests {
         .unwrap();
         assert!(!submit_receipt(&client, &receipt, &CancellationToken::new()).await);
         server.join().unwrap();
+    }
+
+    #[test]
+    fn quality_image_deadline_and_proof_horizon_allow_300s_within_240s_proof() {
+        let t = 1_800_000_000;
+        assert_eq!(execution_deadline_limit(Operation::Chat), 180);
+        assert_eq!(execution_deadline_limit(Operation::Image), 300);
+        assert_eq!(execution_deadline_limit(Operation::Video), 480);
+
+        // Fast 8-step image (180s) keeps full-deadline proof coverage.
+        assert!(!is_long_media_execution(Operation::Image, t + 180, t));
+        assert_eq!(execution_proof_horizon(Operation::Image, t + 180, t), t + 180);
+
+        // Quality / Ultra 25-step image (300s) exceeds a 240s attestation proof,
+        // so it uses the 90s horizon with mid-stream proof renewal just like video.
+        assert!(is_long_media_execution(Operation::Image, t + 300, t));
+        assert_eq!(execution_proof_horizon(Operation::Image, t + 300, t), t + 90);
+
+        // Video (480s) continues using the 90s horizon with mid-stream renewal.
+        assert!(is_long_media_execution(Operation::Video, t + 480, t));
+        assert_eq!(execution_proof_horizon(Operation::Video, t + 480, t), t + 90);
     }
 }
