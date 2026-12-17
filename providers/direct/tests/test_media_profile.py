@@ -116,10 +116,10 @@ def test_signed_direct_client_config_verifies_and_rejects_invalid_updates():
         "sequence": 2,
         "issued_at": now - 10,
         "expires_at": None,
-        "origin": "https://media.axiom.stream:8443",
+        "origin": "https://media.ai.astrea.systems:8443",
         "model_manifest": "98" * 32,
         "minimum_policy_sequence": 24,
-        "account_origin": "https://api.axiom.stream",
+        "account_origin": "https://api.ai.astrea.systems",
         "account_issuer_key": "17" * 32,
         "image_price": {
             "version": "astreaai-image-20261203-v1", "currency": "USD",

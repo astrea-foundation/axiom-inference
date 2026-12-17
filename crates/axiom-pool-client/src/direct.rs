@@ -1839,7 +1839,7 @@ mod tests {
         let signing = ed25519_dalek::SigningKey::from_bytes(&[11u8; 32]);
         let publisher_key = hex::encode(signing.verifying_key().as_bytes());
         let base: DirectConfig = serde_json::from_value(json!({
-            "origin": "https://worker.axiom.stream:8443",
+            "origin": "https://worker.ai.astrea.systems:8443",
             "connect_ip": "95.133.254.84",
             "model_manifest": "70".repeat(32),
             "verifier": {
@@ -1849,7 +1849,7 @@ mod tests {
                 "minimum_policy_sequence": 23
             },
             "account": {
-                "origin": "https://api.axiom.stream",
+                "origin": "https://api.ai.astrea.systems",
                 "issuer_key": "17".repeat(32),
                 "chat_price": {
                     "version": "astreaai-chat-v1", "currency": "USD",
@@ -1876,11 +1876,11 @@ mod tests {
             sequence: 1,
             issued_at: now - 5,
             expires_at: None,
-            origin: "https://media.axiom.stream:8443".into(),
+            origin: "https://media.ai.astrea.systems:8443".into(),
             connect_ip: None,
             model_manifest: "98".repeat(32),
             minimum_policy_sequence: 24,
-            account_origin: "https://api.axiom.stream".into(),
+            account_origin: "https://api.ai.astrea.systems".into(),
             account_issuer_key: "17".repeat(32),
             chat_price: None,
             image_price: Price {
@@ -1919,7 +1919,7 @@ mod tests {
         let signed = sign(&doc, &signing, DIRECT_CONFIG_DOMAIN).unwrap();
         let (parsed, updated) = base.apply_signed_update(&signed, 1, now, false).unwrap();
         assert_eq!(parsed, doc);
-        assert_eq!(updated.origin, "https://media.axiom.stream:8443");
+        assert_eq!(updated.origin, "https://media.ai.astrea.systems:8443");
         assert_eq!(updated.connect_ip, None);
         assert_eq!(updated.model_manifest, "98".repeat(32));
         assert!(!updated.chat && !updated.vision && !updated.tools);
@@ -1938,7 +1938,7 @@ mod tests {
         assert_eq!(updated.verifier.minimum_policy_sequence, 24);
         assert_eq!(
             updated.account.as_ref().unwrap().origin,
-            "https://api.axiom.stream"
+            "https://api.ai.astrea.systems"
         );
         assert_eq!(
             updated

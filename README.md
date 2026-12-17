@@ -1,8 +1,15 @@
-# Axiom inference
+# Astrea AI Inference (internal codename: Axiom)
 
 Client-to-worker encrypted inference, confidential worker admission, durable
 account-scoped routing, and private LLM/image engines. The native and browser
 clients authenticate the worker independently of the routing service.
+
+The internal codename `Axiom` remains frozen across measured SEV-SNP guest/host
+paths (such as `/opt/axiom`, `/run/axiom-*`, `/var/lib/axiom-*`), Cargo crates
+and binaries (`axiom-direct-verify`, `axiom-worker`, `axiom-pool-protocol`,
+`axiom-pool-client`), the `axiom-direct` Python package, and signed
+manifest/policy/protocol schemas so installed clients and launch measurements
+remain compatible.
 
 The direct Verda deployment implements text and image engines in a locally built,
 verity-protected SEV-SNP guest with independent AMD and NVIDIA verification.
