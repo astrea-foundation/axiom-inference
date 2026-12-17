@@ -4,7 +4,7 @@ The requirements below govern the independent Rust pool's workload-admission
 profile. The pool worker, backend and native client support priced, encrypted
 text and image requests. A green CPU/GPU check alone cannot admit a worker: the
 evidence must also endorse the exact Axiom application, model inventory and
-application keys together. The attested AstreaAI direct worker has its own
+application keys together. The attested Astrea AI direct worker has its own
 qualification records in the [direct deployment runbook](direct-verda.md).
 
 ## Required deployment inputs

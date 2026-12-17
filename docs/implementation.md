@@ -226,7 +226,7 @@ separate ciphertext streams and checks three settlements. It is opt-in in the
 normal suite.
 
 The Vast rental, benchmark and synthetic fixture launchers are retired and have
-been removed. Use the [AstreaAI runbook](direct-verda.md) for the supported
+been removed. Use the [Astrea AI runbook](direct-verda.md) for the supported
 measured worker's development and qualification workflow.
 
 The historical H100 run (its original JSON artifact is not retained in this

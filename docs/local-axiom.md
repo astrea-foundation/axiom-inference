@@ -4,7 +4,7 @@ The current backend and native client include the pool integration. The local
 backend runs at `https://127.0.0.1:9443`, with a separate PostgreSQL cluster on
 port 54419. The native preflight verifies local HTTPS and installed issuer/model
 pins, then requires full application/key attestation before sending a prompt.
-The production pool gate remains closed. The attested AstreaAI worker has its
+The production pool gate remains closed. The attested Astrea AI worker has its
 own local Desktop launcher, described in the
 [direct deployment runbook](direct-verda.md).
 

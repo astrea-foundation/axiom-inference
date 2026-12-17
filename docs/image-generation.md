@@ -8,7 +8,7 @@ See the [backend design and rollout checks](comfy-image-backend.md).
 
 ## Availability and tool contract
 
-Vision-capable chat models receive `generate` and `view_image` when the AstreaAI
+Vision-capable chat models receive `generate` and `view_image` when the Astrea AI
 image adapter is installed and `imageGeneration@3` is negotiated. There is no
 Images toggle. Native code checks capability on every turn and model switch;
 nonvision models cannot call image tools or receive new image uploads. Title
