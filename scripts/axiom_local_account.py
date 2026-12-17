@@ -12,7 +12,7 @@ import secrets
 import sys
 from urllib.parse import parse_qs, urlsplit
 
-DISPLAY_NAME = "Axiom local test account"
+DISPLAY_NAME = "Astrea AI local test account"
 
 
 def main():
@@ -57,9 +57,9 @@ def main():
         password = secrets.token_urlsafe(36) + "aA1!"
         auth.password_signup(PasswordSignup(email=email, display_name=DISPLAY_NAME))
         auth.verify_email(mailer.messages[-1]["token"], password, None)
-        challenge = auth.password_login(email, password, client_ip="127.0.0.1", user_agent="Axiom local setup")
+        challenge = auth.password_login(email, password, client_ip="127.0.0.1", user_agent="Astrea AI local setup")
         browser = auth.verify_login_code(challenge.challenge_id, mailer.messages[-1]["code"], challenge.browser_token,
-                                         client_ip="127.0.0.1", user_agent="Axiom local setup")
+                                         client_ip="127.0.0.1", user_agent="Astrea AI local setup")
         account_id, browser_session = browser.account.id, browser.session_id
     login = json.loads(args.authorization_file.read_text())["login"]
     url = urlsplit(login["authorizationUrl"])

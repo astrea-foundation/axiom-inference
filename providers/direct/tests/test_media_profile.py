@@ -197,6 +197,113 @@ def test_signed_direct_client_config_verifies_and_rejects_invalid_updates():
         verify_client_config(sign_document(bad, key, CLIENT_CONFIG_DOMAIN), pub, now, 1)
 
 
+@pytest.mark.parametrize(
+    ("account_origin", "worker_origin", "is_media"),
+    [
+        ("https://api.axiom.stream", "https://worker.ai.astrea.systems:8443", False),
+        ("https://api.axiom.stream", "https://media.ai.astrea.systems:8443", True),
+        ("https://api.ai.astrea.systems", "https://worker.ai.astrea.systems:8443", False),
+        ("https://api.ai.astrea.systems", "https://media.ai.astrea.systems:8443", True),
+    ],
+)
+def test_per_api_origin_sign_client_config_covers_worker_and_media_cutover(
+    tmp_path, account_origin, worker_origin, is_media
+):
+    import sys
+    import time
+    from types import SimpleNamespace
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives import serialization
+
+    scripts_dir = str(Path(__file__).resolve().parents[3] / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import direct_deploy
+
+    key = Ed25519PrivateKey.generate()
+    pub = key.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw).hex()
+    state = tmp_path / "state"
+    keys = state / "keys"
+    keys.mkdir(parents=True)
+    (keys / "publisher.pem").write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    (keys / "publisher.pem").chmod(0o600)
+    (keys / "authority.json").write_text(json.dumps({"publisher_key": pub}))
+
+    spec = {
+        "origin": worker_origin,
+        "model_manifest": "98" * 32,
+        "minimum_policy_sequence": 26,
+        "account_origin": account_origin,
+        "account_issuer_key": "17" * 32,
+        "image_price": {
+            "version": "astreaai-image-20261203-v1", "currency": "USD",
+            "input_microusd_per_million": 0, "cached_input_microusd_per_million": 0,
+            "output_microusd_per_million": 0, "image_microusd_per_megapixel_step": 0,
+            "request_microusd": 8000,
+        },
+        "maximum_charge_microusd": 250_000 if is_media else 100_000,
+        "chat": not is_media,
+        "vision": not is_media,
+        "tools": not is_media,
+        "image_generation": True,
+        "video_generation": is_media,
+        "image_quality_modes": True,
+        "image_ultra_enabled": False,
+        "binary_exchange": True,
+    }
+    if is_media:
+        spec["video_multi_aspect"] = True
+        spec["video_presets"] = [p for p in PRESETS if is_v3_preset(p)]
+        spec["video_price"] = {
+            "version": "astreaai-video-20261216-v3", "currency": "USD",
+            "input_microusd_per_million": 0, "cached_input_microusd_per_million": 0,
+            "output_microusd_per_million": 0, "image_microusd_per_megapixel_step": 0,
+            "request_microusd": 0, "video_microusd_per_second": 10_000,
+        }
+        spec["reference_webp"] = True
+    else:
+        spec["chat_price"] = {
+            "version": "astreaai-chat-v1", "currency": "USD",
+            "input_microusd_per_million": 250_000, "cached_input_microusd_per_million": 50_000,
+            "output_microusd_per_million": 1_500_000, "image_microusd_per_megapixel_step": 0,
+            "request_microusd": 0,
+        }
+
+    input_path = tmp_path / "input.json"
+    output_path = tmp_path / "signed.json"
+    input_path.write_text(json.dumps(spec))
+    args = SimpleNamespace(
+        client_config_input=input_path,
+        client_config_output=output_path,
+        client_config_sequence=7,
+        policy_lifetime=0,
+    )
+    direct_deploy.sign_client_config(args, state)
+    signed = json.loads(output_path.read_text())
+    signed_now = int(time.time())
+    verified, _ = verify_client_config(signed, pub, signed_now, 7)
+    assert verified["origin"] == worker_origin
+    assert verified["account_origin"] == account_origin
+    assert verified["sequence"] == 7
+    with pytest.raises(ValueError):
+        verify_client_config(signed, pub, signed_now, 8)
+    wrong_pub = (
+        Ed25519PrivateKey.generate()
+        .public_key()
+        .public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+        .hex()
+    )
+    with pytest.raises((ValueError, InvalidSignature)):
+        verify_client_config(signed, wrong_pub, signed_now, 7)
+
+
 def test_image_and_video_recipes_accept_single_frame_png_and_webp_references_only(monkeypatch):
     import base64
     from contextlib import nullcontext

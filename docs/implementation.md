@@ -98,7 +98,7 @@ messages allowed to add ten more. Tokenization and generation receive
 the same multimodal messages. Authenticated terminal usage must match the
 client's originating pixel count. Empty image lists and zero image-input limits
 are omitted to preserve the existing text serialization. See the
-[Direct vision contract](direct-verda.md#open-axiom-desktop) for installation and
+[Direct vision contract](direct-verda.md#open-astrea-ai-desktop) for installation and
 normalization limits.
 
 Tool-capable signed releases accept bounded function definitions and tool-result

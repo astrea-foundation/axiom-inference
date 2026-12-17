@@ -1978,6 +1978,163 @@ mod tests {
         );
     }
 
+    #[test]
+    fn dual_origin_migration_matrix_enforces_exact_account_authority_and_pins() {
+        use axiom_pool_protocol::{
+            DIRECT_CONFIG_DOMAIN, direct_config::DirectClientConfigDocument, pricing::Price, sign,
+        };
+        let signing = ed25519_dalek::SigningKey::from_bytes(&[11u8; 32]);
+        let publisher_key = hex::encode(signing.verifying_key().as_bytes());
+        let now = 1_800_000_000;
+        let chat_price = Price {
+            version: "astreaai-chat-v1".into(),
+            currency: "USD".into(),
+            input_microusd_per_million: 250_000,
+            cached_input_microusd_per_million: 50_000,
+            output_microusd_per_million: 1_500_000,
+            image_microusd_per_megapixel_step: 0,
+            request_microusd: 0,
+            video_microusd_per_second: 0,
+        };
+        let image_price = Price {
+            version: "astreaai-image-v2".into(),
+            currency: "USD".into(),
+            input_microusd_per_million: 0,
+            cached_input_microusd_per_million: 0,
+            output_microusd_per_million: 0,
+            image_microusd_per_megapixel_step: 0,
+            request_microusd: 8_000,
+            video_microusd_per_second: 0,
+        };
+        let video_price = Price {
+            version: "astreaai-video-v1".into(),
+            currency: "USD".into(),
+            input_microusd_per_million: 0,
+            cached_input_microusd_per_million: 0,
+            output_microusd_per_million: 0,
+            image_microusd_per_megapixel_step: 0,
+            request_microusd: 25_000,
+            video_microusd_per_second: 0,
+        };
+
+        let installed = |worker_origin: &str, account_origin: &str| -> DirectConfig {
+            serde_json::from_value(json!({
+                "origin": worker_origin,
+                "model_manifest": "70".repeat(32),
+                "verifier": {
+                    "binary": "/usr/local/bin/axiom-direct-verify",
+                    "binary_sha256": "aa".repeat(32),
+                    "publisher_key": publisher_key,
+                    "minimum_policy_sequence": 23
+                },
+                "account": {
+                    "origin": account_origin,
+                    "issuer_key": "17".repeat(32),
+                    "chat_price": chat_price,
+                    "image_price": image_price,
+                    "maximum_charge_microusd": 100_000
+                },
+                "vision": true,
+                "tools": true,
+                "image_generation": true
+            }))
+            .unwrap()
+        };
+
+        let build_doc = |worker_origin: &str,
+                         account_origin: &str,
+                         media: bool|
+         -> DirectClientConfigDocument {
+            DirectClientConfigDocument {
+                schema: DIRECT_CONFIG_DOMAIN.into(),
+                sequence: 2,
+                issued_at: now - 5,
+                expires_at: None,
+                origin: worker_origin.into(),
+                connect_ip: None,
+                model_manifest: "98".repeat(32),
+                minimum_policy_sequence: 24,
+                account_origin: account_origin.into(),
+                account_issuer_key: "17".repeat(32),
+                chat_price: (!media).then(|| chat_price.clone()),
+                image_price: image_price.clone(),
+                video_price: media.then(|| video_price.clone()),
+                maximum_charge_microusd: if media { 150_000 } else { 100_000 },
+                chat: !media,
+                vision: !media,
+                tools: !media,
+                image_generation: true,
+                video_generation: media,
+                video_multi_aspect: media,
+                video_presets: if media {
+                    axiom_pool_protocol::video::VideoPreset::ALL_FIVE_SECOND.to_vec()
+                } else {
+                    Vec::new()
+                },
+                reference_webp: media,
+                binary_exchange: true,
+                image_quality_modes: true,
+                image_ultra_enabled: false,
+            }
+        };
+
+        let legacy_api = "https://api.axiom.stream";
+        let astrea_api = "https://api.ai.astrea.systems";
+        let legacy_worker = "https://worker.axiom.stream:8443";
+        let astrea_worker = "https://worker.ai.astrea.systems:8443";
+        let astrea_media = "https://media.ai.astrea.systems:8443";
+
+        // Matching installed authority migrates both legacy and canonical clients to *.ai.astrea.systems.
+        for (installed_worker, account_origin, new_worker, media) in [
+            (legacy_worker, legacy_api, astrea_worker, false),
+            (legacy_worker, legacy_api, astrea_media, true),
+            (astrea_worker, astrea_api, astrea_worker, false),
+            (astrea_worker, astrea_api, astrea_media, true),
+        ] {
+            let base = installed(installed_worker, account_origin);
+            let doc = build_doc(new_worker, account_origin, media);
+            let signed = sign(&doc, &signing, DIRECT_CONFIG_DOMAIN).unwrap();
+            let (parsed, updated) = base.apply_signed_update(&signed, 2, now, false).unwrap();
+            assert_eq!(parsed, doc);
+            assert_eq!(updated.origin, new_worker);
+            assert_eq!(updated.account.as_ref().unwrap().origin, account_origin);
+            assert_eq!(updated.verifier.minimum_policy_sequence, 24);
+        }
+
+        // Cross-authority switches, changed issuer keys, and lowered policy floors are always rejected.
+        for (installed_worker, installed_api, doc_api) in [
+            (legacy_worker, legacy_api, astrea_api),
+            (astrea_worker, astrea_api, legacy_api),
+        ] {
+            let base = installed(installed_worker, installed_api);
+            for (new_worker, media) in [(astrea_worker, false), (astrea_media, true)] {
+                let cross_origin = sign(
+                    &build_doc(new_worker, doc_api, media),
+                    &signing,
+                    DIRECT_CONFIG_DOMAIN,
+                )
+                .unwrap();
+                assert!(
+                    base.apply_signed_update(&cross_origin, 2, now, false)
+                        .is_err()
+                );
+
+                let mut changed_issuer = build_doc(new_worker, installed_api, media);
+                changed_issuer.account_issuer_key = "18".repeat(32);
+                let bad_issuer = sign(&changed_issuer, &signing, DIRECT_CONFIG_DOMAIN).unwrap();
+                assert!(
+                    base.apply_signed_update(&bad_issuer, 2, now, false)
+                        .is_err()
+                );
+
+                let mut lowered_floor = build_doc(new_worker, installed_api, media);
+                lowered_floor.minimum_policy_sequence = 22;
+                let bad_floor = sign(&lowered_floor, &signing, DIRECT_CONFIG_DOMAIN).unwrap();
+                assert!(base.apply_signed_update(&bad_floor, 2, now, false).is_err());
+            }
+        }
+    }
+
     #[tokio::test]
     async fn submit_receipt_retries_transient_errors_and_stops_on_401() {
         fn receipt_server(

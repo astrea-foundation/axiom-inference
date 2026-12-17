@@ -17,17 +17,18 @@ See the [direct deployment runbook](docs/direct-verda.md) for its trust chain,
 deployment commands, first-boot qualification and operating limits. This path
 uses no hosting-provider SDK, evidence service, controller or inference endpoint.
 
-The generation-6 / policy-10 guest is running on the on-demand Verda CVM at
-`203.0.113.10`. Signed approval has no expiration date, and the CPU-bound TLS
-certificate has no operational renewal deadline. Fresh independent CPU/GPU
-and workload/key attestation passed, followed by encrypted text and image
-requests with authenticated completion and verified signed receipts. The
+The earlier initial generation-6 / policy-10 guest qualification on the
+on-demand Verda CVM at `203.0.113.10` established permanent signed approval
+(`expires_at: null`) and a CPU-bound TLS certificate with no operational renewal
+deadline. Fresh independent CPU/GPU and workload/key attestation passed,
+followed by encrypted text and image requests with authenticated completion and
+verified signed receipts; the
 [permanent-policy qualification record](docs/qa/direct-verda-permanent-policy-2026-11-02.json)
-contains the signed policy, approved artifacts and real results. A native
-x86-64 builder on the operator's LAN has also passed measured boot packaging
-with local signing. This is a single-worker operator deployment; existing
-application UI, account routing and paid billing integration remain separate
-work.
+contains those historical signed artifacts and results, and a native x86-64
+builder on the operator's LAN also passed measured boot packaging with local
+signing. That earlier standalone single-worker operator record predates the
+later production account routing, paid billing, and multi-generation rollouts
+documented in the [direct deployment runbook](docs/direct-verda.md#current-deployment-and-verified-results).
 
 The earlier text/image preview passed local isolation tests and an H100 runtime
 test. The existing Tinfoil verification path remains available for its own

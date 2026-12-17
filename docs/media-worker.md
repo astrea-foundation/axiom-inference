@@ -2,11 +2,11 @@
 
 The opt-in `media` profile serves Qwen-Image 2.1 Turbo and MiniMax H3 Ref2VA on separate authenticated loopback engines. The signed workload capabilities are `["image","video"]`. The legacy worker remains the default build profile.
 
-The model loader authenticates the nine files listed in [the media lock](../deploy/direct/media/models.lock.json) into a read-only 72 GiB tmpfs at boot. They total 72,620,969,334 bytes (67.63 GiB). The sealed image includes software, both hash-locked environments and the bundled image adapter. The other weights are obtained from the pinned sources or a digest-verified host cache.
+The model loader authenticates the nine files listed in [the media manifest](../deploy/direct/media/models.manifest.json) into a read-only 72 GiB tmpfs at boot. They total 60,883,611,791 bytes (56.70 GiB). The sealed image includes software, both hash-locked environments and the bundled image adapter; external weight sources are supplied via an operator-private download sources map (see [the example sources map](../deploy/direct/media/models.sources.example.json)) or a digest-verified host cache.
 
-The media startup check requires **80 GiB of usable guest RAM** for the current inventory. It rounds the signed weight total up to a whole GiB and adds a 12 GiB startup allowance for Linux and the engines. The 72 GiB tmpfs limit is a ceiling. The [Verda production guest](direct-verda.md#qualified-target-and-prerequisites) exposes about 87 GiB, leaving about 19.4 GiB after the weight files are resident. Qualify simultaneous image and video generation on that memory size with a confidential 96 GB RTX PRO 6000 Blackwell Server Edition.
+The media startup check requires **69 GiB of usable guest RAM** for the current inventory. It rounds the signed weight total up to a whole GiB and adds a 12 GiB startup allowance for Linux and the engines. The 72 GiB tmpfs limit is a ceiling. The [Verda production guest](direct-verda.md#qualified-target-and-prerequisites) exposes about 87 GiB, leaving about 30.3 GiB after the weight files are resident. Qualify simultaneous image and video generation on that memory size with a confidential 96 GB RTX PRO 6000 Blackwell Server Edition.
 
-The image and video processes have separate boot tokens and PyTorch allocator limits of 27% and 66% respectively. The H3 process uses the full INT8 Ref2VA transformer, the v1.2 eight-step adapter at strength 1, Euler/simple, and video/audio shifts 12/3. It checks that the adapter patched 259 targets. These settings require real-hardware qualification under simultaneous load.
+The image and video processes have separate boot tokens and PyTorch CUDA memory fractions of 30% and 63% respectively. The H3 process uses the full INT8 Ref2VA transformer, the v1.2 eight-step adapter at strength 1, Euler/simple, and video/audio shifts 12/3. It checks that the adapter patched 259 targets. These settings require real-hardware qualification under simultaneous load.
 
 The five-second Ref2VA presets use square pixels at 24 fps on H3's 32-pixel spatial grid (589,824 to 614,400 pixels per frame). The worker samples 124 frames on H3's temporal grid and encodes the first 120 frames with the matching 160,000 audio samples per channel at 32 kHz. It checks the decoded MP4 against the requested preset before signing the result. The original `h3-ref2va-768-v1` preset delivers 124 square frames for existing clients.
 
@@ -28,8 +28,10 @@ Use the [native x86 builder](direct-verda.md#native-x86-64-builder) and a **new 
 providers/direct/.venv/bin/python scripts/direct_deploy.py prepare \
   --profile media --builder-storage container --no-upload \
   --state "$MEDIA_STATE" --boot-input-file "$REVIEWED_BOOT_INPUT" \
-  --origin https://axiom-media-staging.invalid:8443 --generation 1 --policy-sequence 1
+  --origin https://astrea-media-staging.invalid:8443 --generation 1 --policy-sequence 1
 ```
+
+(The `.invalid` origin intentionally verifies DNS-independent offline/operator routing via `connect_ip`; DNS-backed staging and production use `https://media-staging.ai.astrea.systems:8443` and `https://media.ai.astrea.systems:8443`, respectively.)
 
 The candidate directory contains `root.squashfs`, its verified dm-verity tree, kernel, initrd, signed release, signed boot receipt, policy and offline SNP measurement. The measurement applies to the exact recorded firmware, vCPU geometry, kernel command line and initrd. Once the separate staging machine's stock layout and geometry are known, use the same state, origin and generation, pass `--candidate <original-candidate> --retarget-media`, the actual reviewed boot input, and a higher policy sequence. This builds a new offline boot bundle from the same sealed root. Keep using `--no-upload` during preparation.
 
