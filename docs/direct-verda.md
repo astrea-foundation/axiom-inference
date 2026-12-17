@@ -1061,9 +1061,9 @@ sealed-root provenance, or active client availability:
      also shares a GPU, verify its issuer/publisher pins as well).
    - **Gate controller enrollment before boot**: Because an
      `account_controller` worker's background loops immediately call
-     `/api/v1/pool/register` on startup, **keep controller enrollment for the
-     replacement origin paused/gated** (do not set `routes[worker_id].endpoint`
-     to the new origin on `api.ai.astrea.systems` or `api.axiom.stream`, do not
+     `/api/v1/pool/internal/challenges` and `/api/v1/pool/internal/register` on
+     startup, **keep controller enrollment for the replacement origin
+     paused/gated** (do not set `routes[worker_id].endpoint` to the new origin on `api.ai.astrea.systems` or `api.axiom.stream`, do not
      raise `minimum_policy_sequence`, and do not touch
      `GET /api/v1/pool/direct-config`) until Phase 2 Step 1 independent
      appraisal and live DNS+TLS verification pass.
@@ -1101,8 +1101,9 @@ sealed-root provenance, or active client availability:
      `policy_sequence = N + 1` while a sibling CVM sharing that database is
      still renewing at `N`, the sibling's next renewal fails immediately with
      `"worker policy rollback"`. Likewise, registering a new boot with the same
-     `worker_id` marks prior `pool_workers` rows for that `worker_id`
-     `active = False` (`"worker boot superseded"`).
+     `worker_id` deactivates prior `pool_workers` rows for that `worker_id`
+     (`active = False`, causing subsequent lookups of the superseded boot to
+     raise `"worker admission expired"`).
    - **Shared-DB maintenance window vs isolated-DB overlap**: Separate local
      state directories do **not** isolate two workers sharing the same
      production controller database:
@@ -1253,22 +1254,35 @@ succeeds on every target CVM:
                "now": int(time.time()),
            },
        }, cfg["verifier"])
+       expires_at = int(accepted["expires_at"])
+       remaining = expires_at - time.time()
+       if int(time.time()) >= expires_at or remaining <= 0:
+           raise SystemExit("attestation appraisal expired before pinned TLS check; restart qualification with a fresh challenge")
        der = base64.b64decode(evidence["document"]["tls_certificate"], validate=True)
        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
        ctx.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(der))
-       reader, writer = await asyncio.open_connection(host.hostname, port, ssl=ctx, server_hostname=host.hostname)
-       try:
-           if writer.get_extra_info("ssl_object").getpeercert(binary_form=True) != der:
-               raise SystemExit("presented peer leaf certificate mismatch")
-           writer.write(f"GET /livez HTTP/1.1\r\nHost: {host.netloc}\r\nConnection: close\r\n\r\n".encode())
-           await writer.drain()
-           if await reader.readline() != b"HTTP/1.1 200 OK\r\n":
-               raise SystemExit("unexpected /livez status over pinned TLS")
-           while await reader.read(4096):
-               pass
-       finally:
-           writer.close()
-           await writer.wait_closed()
+
+       async def check_pinned_tls():
+           reader, writer = await asyncio.open_connection(host.hostname, port, ssl=ctx, server_hostname=host.hostname)
+           try:
+               if writer.get_extra_info("ssl_object").getpeercert(binary_form=True) != der:
+                   raise SystemExit("presented peer leaf certificate mismatch")
+               writer.write(f"GET /livez HTTP/1.1\r\nHost: {host.netloc}\r\nConnection: close\r\n\r\n".encode())
+               await writer.drain()
+               if await reader.readline() != b"HTTP/1.1 200 OK\r\n":
+                   raise SystemExit("unexpected /livez status over pinned TLS")
+               while await reader.read(4096):
+                   pass
+           finally:
+               writer.close()
+               try:
+                   await asyncio.wait_for(writer.wait_closed(), timeout=2.0)
+               except (TimeoutError, OSError):
+                   pass
+
+       await asyncio.wait_for(check_pinned_tls(), timeout=min(15.0, remaining))
+       if int(time.time()) >= expires_at:
+           raise SystemExit("attestation appraisal expired during pinned TLS check; restart qualification with a fresh challenge")
        print(json.dumps({"dns_tls_pinned": True, "origin": cfg["origin"], "deployment_digest": accepted["worker"]["deployment_digest"]}))
 
    asyncio.run(main())
@@ -1277,7 +1291,9 @@ succeeds on every target CVM:
 
    Confirm `workload_binding_verified: true`, AMD SEV-SNP v5 appraisal, NVIDIA
    NRAS v4 / claims v3 appraisal, expected `deployment_digest` and
-   `policy_sequence`, and `"dns_tls_pinned": true`.
+   `policy_sequence`, and `"dns_tls_pinned": true` (if the appraisal expires
+   before or during the pinned TLS handshake, restart qualification with a
+   fresh challenge).
    - **Important**: Do **not** run operator-mode `client-chat.json`,
      `client-image.json`, or `client-media.json` against an `account_controller`
      worker—those files carry `issuer_key_file` and sign operator grants with
@@ -1285,8 +1301,9 @@ succeeds on every target CVM:
      (`verify_grant`) rejects when the worker is configured for account
      controllers.
    - If independent appraisal or DNS+TLS verification fails here, **stop without
-     enabling controller routes**: `pool_counters["worker_policy"]`, prior boot
-     records, and production controller state remain completely untouched.
+     enabling controller routes**: while gated registration retries still insert
+     and consume `pool_nonces` challenge records, `pool_counters["worker_policy"]`
+     and prior active `pool_workers` admission records remain untouched.
 2. **Open controller enrollment (primary first, then additional controllers) & verify leases**:
    Only after Step 1 passes on every CVM sharing the database:
    - Enable the replacement `workers[].endpoint` routes (`https://worker.ai.astrea.systems:8443`
@@ -1385,11 +1402,13 @@ succeeds on every target CVM:
    ```
 
 3. **Forward-moving recovery (gated registration & no sequence/policy rollback)**:
-   Because `pool_counters["worker_policy"]` and client `sequence` /
-   `minimum_policy_sequence` floors are strictly monotonic and `prepare` revokes
-   prior deployments in the same state directory, never attempt recovery by
-   re-serving an older `policy.json` or `direct-config` sequence. Instead,
-   recover forward with the same enrollment gate:
+   Because `pool_counters["worker_policy"]` and client `minimum_policy_sequence`
+   floors are monotonically non-decreasing (`worker_policy` accepts equal target
+   sequences across sibling CVMs while rejecting lower sequences) and client
+   `sequence` is strictly increasing, and `prepare` revokes prior deployments
+   in the same state directory, never attempt recovery by re-serving an older
+   `policy.json` or `direct-config` sequence. Instead, recover forward with the
+   same enrollment gate:
    - First **pause/gate controller enrollment** (`workers[].endpoint` disabled or
      removed from the replacement origin) before booting the recovery CVM, and
      coordinate the higher target `--policy-sequence` across any sibling CVM
