@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Open a development Axiom Desktop against an operator's attested direct worker.
+"""Open a development Astrea AI Desktop against an operator's attested direct worker.
 
 Account authentication uses the existing isolated loopback backend. Only the
 native sidecar receives the direct configuration path; provider API credentials

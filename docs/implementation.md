@@ -98,7 +98,7 @@ messages allowed to add ten more. Tokenization and generation receive
 the same multimodal messages. Authenticated terminal usage must match the
 client's originating pixel count. Empty image lists and zero image-input limits
 are omitted to preserve the existing text serialization. See the
-[Direct vision contract](direct-verda.md#open-axiom-desktop) for installation and
+[Direct vision contract](direct-verda.md#open-astrea-ai-desktop) for installation and
 normalization limits.
 
 Tool-capable signed releases accept bounded function definitions and tool-result
@@ -226,7 +226,7 @@ separate ciphertext streams and checks three settlements. It is opt-in in the
 normal suite.
 
 The Vast rental, benchmark and synthetic fixture launchers are retired and have
-been removed. Use the [AstreaAI runbook](direct-verda.md) for the supported
+been removed. Use the [Astrea AI runbook](direct-verda.md) for the supported
 measured worker's development and qualification workflow.
 
 The historical H100 run (its original JSON artifact is not retained in this

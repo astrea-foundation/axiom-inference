@@ -1,4 +1,4 @@
-# Native AstreaAI attestation verifier
+# Native Astrea AI attestation verifier
 
 `crates/axiom-direct-verifier` owns the Rust library and `axiom-direct-verify`
 executable for `axiom-snp-nvidia-v1`. The stdin/stdout contract, installed publisher
