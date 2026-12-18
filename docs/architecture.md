@@ -180,7 +180,7 @@ For Tinfoil Containers, reuse the gateway's native/browser verifier packaging, n
 
 Phala/dstack supports application deployment using Compose and an in-VM agent. A Phala adapter must independently validate its CPU/GPU evidence, measured deployment, and application-key custody. A socket that signs arbitrary report data is not enough on its own. See the [official dstack repository](https://github.com/Dstack-TEE/dstack).
 
-The direct AstreaAI deployment runs the same Rust worker, vLLM and Comfy engines
+The direct Astrea AI deployment runs the same Rust worker, vLLM and Comfy engines
 in a locally built, measured SEV-SNP guest with an NVIDIA confidential GPU. Its
 `axiom-snp-nvidia-v1` profile binds fresh AMD and NVIDIA evidence, the approved
 boot, model inventory, worker keys and TLS identity, and each client verifies it

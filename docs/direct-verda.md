@@ -1,11 +1,13 @@
-# AstreaAI confidential workers
+# Astrea AI confidential workers
 
 This branch adds a standalone operator deployment for the qualified Verda
 hardware profile below, using the stable logical origin
-`https://axiom-worker.invalid:8443` and an explicit `connect_ip` in the operator
-client configuration. No DNS record is needed: only connection routing is
-overridden, and TLS still verifies this logical hostname and its CPU-bound
-certificate. It runs the existing Rust encrypted worker, vLLM,
+`https://astrea-worker.invalid:8443` and an explicit `connect_ip` in the operator
+client configuration. No DNS record is needed for this offline `.invalid`
+operator origin: only connection routing is overridden, and TLS still verifies
+this logical hostname and its CPU-bound certificate (DNS-backed staging and
+production deployments use `https://worker-staging.ai.astrea.systems:8443` and
+`https://worker.ai.astrea.systems:8443`). It runs the existing Rust encrypted worker, vLLM,
 ComfyUI and the pinned image LoRA without a hosting-provider service or SDK dependency.
 The operator's client independently appraises hardware, the exact approved
 boot, the model inventory and the worker keys before sending a prompt.
@@ -115,8 +117,8 @@ each newly admitted boot. Repeated startup failures fall back to stock rescue
 and require operator intervention. The host-side counter affects availability
 only: root integrity, launch measurement and fresh CPU/GPU/key verification
 still decide whether inference is allowed. A cold start copies about 45 GiB
-of public weights into private RAM for the chat and image worker, or 67.63 GiB
-for the image and video worker. Historical full downloads for the chat and
+of public weights into private RAM for the chat and image worker, or 56.70 GiB
+(60,883,611,791 bytes) for the image and video worker. Historical full downloads for the chat and
 image worker took about ten minutes. A second ready, independently attested worker can
 serve requests while the first recovers.
 
@@ -455,12 +457,12 @@ the vision-capable guest; policy 13 retains permanent approval and authorizes
 the measured guest with authenticated tool calls. Policy 14 authorizes the
 larger image output and five-reference request path.
 
-## Open Axiom Desktop
+## Open Astrea AI Desktop
 
 ### Account-authorized staging
 
 The staging implementation supports a separate account controller selected with
-`scripts/direct_deploy.py --controller-origin https://api-staging.axiom.stream`.
+`scripts/direct_deploy.py --controller-origin https://api-staging.ai.astrea.systems`.
 Its issuer public key is part of the measured worker authority. Generate a new
 service issuer on the staging server; distribute only its public key to the
 trusted build and clients. The existing release publisher remains local. Neither
@@ -468,7 +470,8 @@ publisher credentials nor an operator's private issuer key belong on a client,
 gateway, GPU guest or unrelated host.
 
 The measured `account_controller` mode registers fresh full SNP/NVIDIA evidence
-and renews its controller lease every twenty seconds. It claims execution only
+and schedules successful lease renewals 90 seconds before lease expiry (clamped
+to 1–120 seconds, with a 20-second retry interval on failure). It claims execution only
 after the private tokenizer and bounded scheduler admit the request. Claims
 revalidate the grant's parent account session; a definitively fenced, unclaimed
 request does not quarantine another customer's worker. An ambiguous claim still
@@ -478,7 +481,7 @@ same receipt. Identical receipts settle once; inference is never replayed.
 
 ### Sharing one GPU between production and staging
 
-`prepare --additional-controller https://api-staging.axiom.stream=<issuer key>`
+`prepare --additional-controller https://api-staging.ai.astrea.systems=<issuer key>`
 measures a further account controller into the worker configuration (at most
 three, account-controller mode only, origins distinct from the worker and each
 other). Each controller has an independent registration/renewal loop, lease,
@@ -519,7 +522,8 @@ and response protocol, signed receipt and completion requirements as the
 qualified operator client. It sends inference once. No provider API credential
 or private signing key is copied into the renderer or the guest.
 
-The customer-facing provider name is **AstreaAI**. Stable model/provider IDs and
+The customer-facing provider name is **Astrea AI**. Stable model/provider IDs
+(including existing `astreaai` / `AstreaAI` compatibility identifiers) and
 local profile paths retain their existing values so stored conversations continue
 to select the same model. Cloud-specific deployment identifiers remain internal.
 
@@ -556,7 +560,7 @@ python3 scripts/direct_desktop.py \
 The launcher constructs a small environment without inherited preview settings
 or cloud/registry credentials. The native sidecar receives only the local
 configuration path. Its ordinary isolated profile still uses real account
-authentication. Select **Qwen3.8 Uncensored** under AstreaAI in the app. Development builds retain
+authentication. Select **Qwen3.8 Uncensored** under **Astrea AI** in the app. Development builds retain
 the existing version and do not publish installers.
 
 This Desktop connection supports streaming text with a 32,768-token context,
@@ -791,7 +795,7 @@ uv sync --project providers/direct --extra build --group dev --locked
 providers/direct/.venv/bin/python scripts/direct_deploy.py prepare \
   --ssh root@203.0.113.10 \
   --state /absolute/private/path/axiom-direct-state \
-  --origin https://axiom-worker.invalid:8443 \
+  --origin https://astrea-worker.invalid:8443 \
   --generation 10 --policy-sequence 15 --policy-lifetime 0
 ```
 
@@ -909,7 +913,7 @@ DOCKER_HOST=unix:///absolute/private/path/native-docker.sock DOCKER_BUILDKIT=0 A
   --builder-storage container --no-upload \
   --boot-input-file /absolute/path/to/reviewed/boot-input.json \
   --state /absolute/private/path/axiom-direct-state \
-  --origin https://axiom-worker.invalid:8443 \
+  --origin https://astrea-worker.invalid:8443 \
   --generation 10 --policy-sequence 15 --policy-lifetime 0
 ```
 
@@ -1015,6 +1019,431 @@ the planned maintenance mechanism. Existing admitted-boot retry counters remain
 an availability fallback for unexpected failures, and never authorize keys or
 workloads. This transition requires a newly built and approved measured guest;
 source changes alone do not add it to an already running release.
+
+## Hostname Cutover Runbook
+
+Follow this phased sequence to migrate direct workers and installed clients onto
+`*.ai.astrea.systems` hostnames without breaking SEV-SNP attestation,
+sealed-root provenance, or active client availability:
+
+### Phase 0 — Pre-cutover prerequisites (non-disruptive)
+
+1. **DNS-only Cloudflare `A` records (`proxied = false`)**:
+   Configure Cloudflare DNS-only (`proxied = false`) `A` records for
+   `worker.ai.astrea.systems` and `media.ai.astrea.systems` pointing directly to
+   each Verda CVM's IPv4 address (and `worker-staging.ai.astrea.systems` /
+   `media-staging.ai.astrea.systems` for DNS-backed staging hosts). Workers bind
+   directly on TCP `8443` with an ephemeral per-boot self-signed ECDSA P-384
+   (`secp384r1`) leaf certificate whose SHA-256 digest is bound into SEV-SNP
+   `REPORT_DATA` (`tls_certificate_sha256`). Cloudflare proxying (`proxied = true`)
+   terminates TLS at the edge and breaks CPU-bound leaf verification and port
+   `8443` direct exchange.
+2. **Measured gateway egress prerequisite**:
+   Deploy the measured `axiom-web-gateway` release configured to allow egress
+   to `worker.ai.astrea.systems` and `media.ai.astrea.systems` **before**
+   switching either worker's measured `origin`.
+3. **Primary, legacy, and staging controller pre-flight (and enrollment gating)**:
+   `crates/axiom-worker/src/direct.rs` requires the measured **primary**
+   controller (`index == 0`) to admit the boot first before any
+   `--additional-controller` (`index > 0`) registration loop can exit its
+   `index > 0 && core.is_none()` wait and register. Before changing a worker's
+   primary controller to `https://api.ai.astrea.systems`, verify on
+   `https://api.ai.astrea.systems`:
+   - Its active issuer key matches the primary `issuer_key` already sealed into
+     the guest authority (`authority.json`).
+   - It pins the same `publisher_key` and is configured to verify the target
+     `release.json` / `policy.json` schema once enrollment opens.
+   - Its registration, claim, and settlement endpoints respond directly with
+     **zero HTTP redirects** (`reqwest::redirect::Policy::none()` in the worker).
+   - It can issue valid short-lived admission certificates.
+   - Legacy `https://api.axiom.stream` preserves its independent configuration
+     and registration path (and if `https://api-staging.ai.astrea.systems`
+     also shares a GPU, verify its issuer/publisher pins as well).
+   - **Gate controller enrollment before boot**: Because an
+     `account_controller` worker's background loops immediately call
+     `/api/v1/pool/internal/challenges` and `/api/v1/pool/internal/register` on
+     startup, **keep controller enrollment for the replacement origin
+     paused/gated** (do not set `routes[worker_id].endpoint` to the new origin on `api.ai.astrea.systems` or `api.axiom.stream`, do not
+     raise `minimum_policy_sequence`, and do not touch
+     `GET /api/v1/pool/direct-config`) until Phase 2 Step 1 independent
+     appraisal and live DNS+TLS verification pass.
+4. **Check `root_inputs()` compatibility BEFORE draining production**:
+   Do **not** weaken `root_inputs()` (`scripts/direct_deploy.py`). Worker
+   `origin` lives in the signed release manifest (`release.json`), and
+   controller origins (`controller_origin`, `additional_controllers`) live in
+   measured `worker.json` (which also embeds `deployment_digest`);
+   `deploy/direct/build_boot.py` copies both into the measured initramfs while
+   `root.squashfs` embeds only immutable authority keys (`authority.json`),
+   engine binaries/environments, and `models.json`.
+   However, `prepare --candidate <prior>` requires exact equality between
+   `root_inputs()` of `<prior>/source-inventory.json` and the current checkout.
+   Because commits modifying Rust pool crates (such as
+   `crates/axiom-pool-client/src/{direct,lib}.rs` and
+   `crates/axiom-pool-protocol/src/direct_config.rs`) change `root_inputs()`,
+   inspect `<prior>/source-inventory.json` **before** acquiring watchdog locks
+   or draining a live worker and choose one of two supported paths:
+   - **Path A (Initramfs-only `--candidate` reuse)**: Run
+     `prepare --candidate <prior>` from a checkout at `<prior>`'s exact
+     matching `root_inputs()` source revision using the original builder image,
+     preserving `root.squashfs` and rebuilding only `release.json`,
+     `worker.json`, `policy.json`, and the measured initramfs.
+   - **Path B (Fresh sealed root from this updated checkout)**: Build, seal, and
+     measure a fresh `root.squashfs`, verity tree, and initramfs from this
+     checkout (omit `--candidate`, and increment `--generation` and
+     `--policy-sequence`).
+5. **Coordinate database-wide `worker_policy` across all CVMs & preserve prior state**:
+   Understanding the controller database and guest runtime layout prevents
+   accidental outages:
+   - **Database-wide `worker_policy` counter**: In `axiom-platform`,
+     `PoolStore.register` maintains a single global PostgreSQL
+     `pool_counters["worker_policy"]` counter shared across **all** workers in
+     that database (both the Worker CVM and Media CVM). If one CVM registers at
+     `policy_sequence = N + 1` while a sibling CVM sharing that database is
+     still renewing at `N`, the sibling's next renewal fails immediately with
+     `"worker policy rollback"`. Likewise, registering a new boot with the same
+     `worker_id` deactivates prior `pool_workers` rows for that `worker_id`
+     (`active = False`, causing subsequent lookups of the superseded boot to
+     raise `"worker admission expired"`).
+   - **Shared-DB maintenance window vs isolated-DB overlap**: Separate local
+     state directories do **not** isolate two workers sharing the same
+     production controller database:
+     - *Shared-DB production cutover (standard topology)*: Announce a scheduled
+       maintenance window, drain **both** Worker CVM and Media CVM before either
+       advances `worker_policy`, coordinate both CVMs onto a common target
+       `--policy-sequence` (using separate per-CVM state directories at the same
+       target `--policy-sequence`, or draining both until every CVM sharing the
+       database reaches `>= worker_policy`), and verify both before reopening
+       production client traffic.
+     - *True zero-downtime overlap*: Requires an **isolated** controller
+       database (e.g. a dedicated staging controller `api-staging.ai.astrea.systems`
+       with its own database and `worker_policy` counter, or a separate parallel
+       production environment) — never registering an experimental boot into the
+       active production database while older workers still renew there.
+   - **Runtime paths inside the measured guest**: `scripts/direct_deploy.py`
+     writes `release.json` and `policy.json` to `/var/lib/axiom-release/` during
+     stock SSH staging and copies `release.json` (plus `worker.json`) into the
+     measured initramfs (`deploy/direct/init`). Inside the running measured
+     guest, `axiom-worker` reads `release.json` from `/run/axiom-release/release.json`
+     (from the initramfs—replacing `/var/lib/axiom-release/release.json` on host
+     disk alone never updates an already-booted guest) and reads `policy.json`
+     from `/run/axiom-host/var/lib/axiom-release/policy.json` (the host stock
+     `/var/lib/axiom-release/policy.json` mounted read-only at `/run/axiom-host`).
+   - **Backup prior state & stage client-config specs offline**: Back up active
+     production `release.json`, `policy.json`, `previous-boot.json`, and prior
+     candidate metadata outside the working state directory before running
+     `prepare` (which places prior candidates/releases found in `state` into
+     `policy['revoked_deployments']`). Keep per-API-origin
+     `axiom-direct-client-config-v1` inputs offline until Phase 4.
+
+### Phase 1 — Per-CVM watchdog isolation, stock transition, build & activate
+
+Run this sequence for each CVM sharing the production controller database
+(Worker CVM and Media CVM) inside the coordinated cutover window (or first run a
+dedicated **staging-primary** qualification boot on an isolated staging DB/CVM
+with `--controller-origin https://api-staging.ai.astrea.systems` using staging's
+own state directory and sealed issuer authority before preparing the
+production-primary image). Because
+`scripts/verda_watchdog.py` monitors one pinned `instance_id`/`ip`/`origin`/
+`deployment_digest`, loads its JSON config once at startup, and acquires an
+exclusive `flock` per `--state-dir`, maintain **separate watchdog configs,
+process/container instances, state directories, lock files, and `maintenance`
+sentinels** for each CVM (e.g. `/etc/axiom-verda-watchdog/worker.json` +
+`/var/lib/axiom-verda-watchdog/worker/maintenance` vs
+`/etc/axiom-verda-watchdog/media.json` +
+`/var/lib/axiom-verda-watchdog/media/maintenance`; single-worker hosts may use
+`/var/lib/axiom-verda-watchdog/maintenance` for the worker CVM).
+
+1. Create each CVM's `maintenance` sentinel and confirm each `axiom-verda-watchdog`
+   process logs `'maintenance'` before changing VM power state.
+2. Drain active inference on all CVMs sharing the production database, run the
+   `boot-stock-next` maintenance transition above, issue Verda `Shutdown`, wait
+   until `verda_instance.py status` reports `offline`, and issue Verda `Start`
+   to enter stock SSH mode. Confirm controller enrollment (`routes[worker_id].endpoint`
+   for the replacement origin) remains **disabled/gated** on the controllers.
+3. Run `scripts/direct_deploy.py prepare` per CVM (using Path A `--candidate`
+   from the candidate's exact matching source revision, or Path B fresh root
+   build from this checkout), passing the **coordinated target `--policy-sequence`**
+   across all CVMs sharing the same controller database:
+
+   ```sh
+   providers/direct/.venv/bin/python scripts/direct_deploy.py prepare \
+     --ssh root@203.0.113.10 \
+     --state /absolute/private/path/axiom-direct-state \
+     [--candidate /absolute/private/path/axiom-direct-state/candidates/<prior>] \
+     [--profile media] \
+     --origin https://worker.ai.astrea.systems:8443 \
+     --controller-origin https://api.ai.astrea.systems \
+     --additional-controller https://api.axiom.stream=<issuer_key> \
+     --generation <generation> --policy-sequence <coordinated-sequence> --policy-lifetime 0
+   ```
+
+   Use `--origin https://media.ai.astrea.systems:8443 --profile media` for the
+   media CVM, and include `--additional-controller
+   https://api-staging.ai.astrea.systems=<staging_issuer_key>` if staging also
+   shares that GPU (noting that on a production-primary boot, staging as an
+   additional controller waits until production primary admits the boot first).
+   `prepare` stages `release.json` and `policy.json` onto the CVM's host disk
+   (`/var/lib/axiom-release/`) and embeds `release.json` / `worker.json` into
+   the new initramfs without touching controller routes or `direct-config` feeds.
+4. **Archive the existing `previous-boot.json` alongside its release history** on
+   the CVM before activation (`deploy/direct/activate_boot.py` refuses an
+   existing rollback record).
+5. Run `scripts/direct_deploy.py activate --ssh ... --state ...` and verify
+   `boot_staged: true`, the expected SNP launch measurement, and the expected
+   `policy_sequence`.
+6. Perform the required **second** power transition: issue Verda `Shutdown`,
+   **wait for observed `offline` status**, then issue Verda `Start`. (`activate`
+   only stages boot symlinks and never shuts down the stock guest; issuing
+   `Start` while running cannot trigger a fresh measured launch.) Because
+   controller enrollment for the new origin is still gated, the worker boots and
+   waits in registration retry without ratcheting `pool_counters["worker_policy"]`.
+
+### Phase 2 — Independent appraisal & live DNS+TLS verification BEFORE controller admission
+
+Do **not** open controller enrollment (`workers[].endpoint`), bump
+`minimum_policy_sequence`, or publish `direct-config` client feeds until Step 1
+succeeds on every target CVM:
+
+1. **Independent hardware, DNS & live pinned-TLS appraisal (before controller enrollment!)**:
+   With the replacement CVM booted and serving its staged `/run/axiom-release/release.json`
+   and `/run/axiom-host/var/lib/axiom-release/policy.json`, set `connect_ip` to
+   `null` in `client-attest.json` so real Cloudflare DNS-only `A` record
+   resolution is exercised, and run independent attestation verification:
+
+   ```sh
+   cargo run --locked --release -p axiom-pool-client --example direct -- \
+     /absolute/private/path/axiom-direct-state/client-attest.json
+   ```
+
+   Because `examples/direct` (`operation == "attest"`) fetches `/v1/attestation`
+   with `danger_accept_invalid_certs(true)` and exits after `axiom-direct-verify`
+   without opening a pinned TLS connection back to the worker, immediately follow
+   it with a live DNS-resolved, CPU-bound pinned TLS handshake against `/livez`
+   (matching `scripts/verda_watchdog.py` without `connect_ip` override):
+
+   ```sh
+   providers/direct/.venv/bin/python - <<'PY'
+   import asyncio, base64, json, secrets, ssl, time
+   from pathlib import Path
+   from urllib.parse import urlsplit
+   import httpx
+   from axiom_direct.strict import decode_json
+   from axiom_direct.verify import verify
+
+   cfg = json.loads(Path("/absolute/private/path/axiom-direct-state/client-attest.json").read_text())
+   if cfg.get("connect_ip") is not None:
+       raise SystemExit("unset connect_ip so DNS resolution is tested")
+   host = urlsplit(cfg["origin"])
+   port = host.port or 443
+   challenge = secrets.token_hex(32)
+
+   async def main():
+       async with httpx.AsyncClient(verify=False, trust_env=False, follow_redirects=False, timeout=15) as http:
+           resp = await http.post(f"https://{host.hostname}:{port}/v1/attestation", json={"challenge": challenge})
+           resp.raise_for_status()
+           evidence = decode_json(resp.content, 8 * 1024 * 1024)
+       accepted = await verify({
+           "evidence": evidence,
+           "nvidia": [],
+           "context": {
+               "challenge": challenge,
+               "origin": cfg["origin"],
+               "publisher_key": cfg["verifier"]["publisher_key"],
+               "model_manifest": cfg["model_manifest"],
+               "minimum_policy_sequence": cfg["verifier"]["minimum_policy_sequence"],
+               "now": int(time.time()),
+           },
+       }, cfg["verifier"])
+       expires_at = int(accepted["expires_at"])
+       remaining = expires_at - time.time()
+       if int(time.time()) >= expires_at or remaining <= 0:
+           raise SystemExit("attestation appraisal expired before pinned TLS check; restart qualification with a fresh challenge")
+       der = base64.b64decode(evidence["document"]["tls_certificate"], validate=True)
+       ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+       ctx.load_verify_locations(cadata=ssl.DER_cert_to_PEM_cert(der))
+
+       async def check_pinned_tls():
+           reader, writer = await asyncio.open_connection(host.hostname, port, ssl=ctx, server_hostname=host.hostname)
+           try:
+               if writer.get_extra_info("ssl_object").getpeercert(binary_form=True) != der:
+                   raise SystemExit("presented peer leaf certificate mismatch")
+               writer.write(f"GET /livez HTTP/1.1\r\nHost: {host.netloc}\r\nConnection: close\r\n\r\n".encode())
+               await writer.drain()
+               if await reader.readline() != b"HTTP/1.1 200 OK\r\n":
+                   raise SystemExit("unexpected /livez status over pinned TLS")
+               while await reader.read(4096):
+                   pass
+           finally:
+               writer.close()
+               try:
+                   await asyncio.wait_for(writer.wait_closed(), timeout=2.0)
+               except (TimeoutError, OSError):
+                   pass
+
+       await asyncio.wait_for(check_pinned_tls(), timeout=min(15.0, remaining))
+       if int(time.time()) >= expires_at:
+           raise SystemExit("attestation appraisal expired during pinned TLS check; restart qualification with a fresh challenge")
+       print(json.dumps({"dns_tls_pinned": True, "origin": cfg["origin"], "deployment_digest": accepted["worker"]["deployment_digest"]}))
+
+   asyncio.run(main())
+   PY
+   ```
+
+   Confirm `workload_binding_verified: true`, AMD SEV-SNP v5 appraisal, NVIDIA
+   NRAS v4 / claims v3 appraisal, expected `deployment_digest` and
+   `policy_sequence`, and `"dns_tls_pinned": true` (if the appraisal expires
+   before or during the pinned TLS handshake, restart qualification with a
+   fresh challenge).
+   - **Important**: Do **not** run operator-mode `client-chat.json`,
+     `client-image.json`, or `client-media.json` against an `account_controller`
+     worker—those files carry `issuer_key_file` and sign operator grants with
+     `issuer = cfg.origin`, which `crates/axiom-worker/src/runtime.rs`
+     (`verify_grant`) rejects when the worker is configured for account
+     controllers.
+   - If independent appraisal or DNS+TLS verification fails here, **stop without
+     enabling controller routes**: while gated registration retries still insert
+     and consume `pool_nonces` challenge records, `pool_counters["worker_policy"]`
+     and prior active `pool_workers` admission records remain untouched.
+2. **Open controller enrollment (primary first, then additional controllers) & verify leases**:
+   Only after Step 1 passes on every CVM sharing the database:
+   - Enable the replacement `workers[].endpoint` routes (`https://worker.ai.astrea.systems:8443`
+     and `https://media.ai.astrea.systems:8443`) on the primary controller
+     `https://api.ai.astrea.systems` (`index == 0`) first, then on additional
+     controllers (`https://api.axiom.stream` and, if configured,
+     `https://api-staging.ai.astrea.systems`, which both wait until primary
+     admits the boot and initializes `state.core`), keeping live `direct-config`
+     client feeds unchanged and delaying any controller `minimum_policy_sequence`
+     bump until Step 3 and Phase 3 pass.
+   - Verify directly on **primary first**, then on **every additional controller**,
+     that all CVMs sharing the database have registered at the coordinated
+     `policy_sequence` and hold active renewing admission leases with zero
+     `"worker policy rollback"` errors (do **not** rely solely on `/livez`, which
+     returns HTTP `200` on an idle boot even before an admission core exists).
+3. **Account-authorized end-to-end inference & settlement (`direct-account`)**:
+   Qualify authenticated inference, DNS-only routing (`connect_ip` omitted /
+   `null`), and signed receipt settlement through **both**
+   `https://api.ai.astrea.systems` and `https://api.axiom.stream` (plus
+   `https://api-staging.ai.astrea.systems` if configured) using account-authorized
+   configurations (`DirectClient::new_account`, `issuer_key_file` omitted, and a
+   private `0600` bearer `credential_file`) via `examples/direct-account` and
+   measured `axiom-web-gateway`:
+
+   ```sh
+   cargo run --locked --release -p axiom-pool-client --example direct-account -- \
+     /absolute/private/path/account-qualify-astrea-api.json
+   cargo run --locked --release -p axiom-pool-client --example direct-account -- \
+     /absolute/private/path/account-qualify-legacy-api.json
+   ```
+
+   For the media CVM, exercise account-authorized image/video requests through
+   `DirectClient::new_account` / measured `axiom-web-gateway` as well, and
+   confirm end-to-end browser inference succeeds on both API origins before
+   proceeding.
+
+### Phase 3 — Watchdog config update, mandatory restart & maintenance release
+
+1. Update that CVM's dedicated watchdog configuration (e.g.
+   `/etc/axiom-verda-watchdog/worker.json` or the separate media watchdog config)
+   with the new `origin`, `deployment_digest`, and `minimum_policy_sequence`.
+2. **Restart or recreate** the `axiom-verda-watchdog` container/service for that
+   CVM so it loads the updated configuration (`scripts/verda_watchdog.py` reads
+   its config file once at startup), and confirm the restarted watchdog reports
+   `'maintenance'` (proving the updated process started cleanly while still
+   locked against power actions).
+3. Verify `client-attest.json` and controller leases are healthy (`scripts/verda_watchdog.py`
+   returns `'maintenance'` immediately without calling `probe()` while the
+   `maintenance` sentinel exists), **then remove only that CVM's `maintenance`
+   sentinel**.
+4. Observe the next watchdog tick after removing `maintenance` and **require
+   `'event': 'healthy'`** (confirming the watchdog's own TLS-pinned attestation
+   and `/livez` probe succeeded against the reloaded configuration).
+
+### Phase 4 — Per-API-origin `axiom-direct-client-config-v1` rollout & forward recovery
+
+1. Only **after** Phase 2 and Phase 3 succeed, raise the configured
+   `minimum_policy_sequence` floor on the controllers (matching the qualified
+   deployment's `policy_sequence`) and sign and publish per-API-origin
+   `axiom-direct-client-config-v1` documents to
+   `GET /api/v1/pool/direct-config`.
+   `DirectConfig::apply_signed_update` enforces exact `account_origin ==
+   installed_account.origin` and `account_issuer_key ==
+   installed_account.issuer_key` equality, so clients installed on
+   `https://api.axiom.stream` reject documents naming
+   `https://api.ai.astrea.systems` and vice versa.
+2. Publish every required variant in the **API-origin × worker-profile ×
+   client-version** matrix (`DirectClientConfigDocument` enables
+   `#[serde(deny_unknown_fields)]`, so `axiom-platform` selects the matching
+   versioned payload via `Axiom-Direct-Config-Version` / `Axiom-Video-Presets`
+   request headers with monotonically increasing `sequence` and non-decreasing
+   `minimum_policy_sequence`):
+
+   | API origin | Worker profile | Client-version schema variants | Signed `origin` target |
+   |---|---|---|---|
+   | `https://api.axiom.stream` | `worker` (chat/vision/tools/image) | Legacy `v1`–`v4` variants served by API | `https://worker.ai.astrea.systems:8443` |
+   | `https://api.axiom.stream` | `media` (image/video) | `v1` (base), `v2` (`+video_multi_aspect`), `v3` (`+video_presets`, `reference_webp`, `binary_exchange`), `v4` (`+image_quality_modes`, `image_ultra_enabled`, per-second `video_price`) | `https://media.ai.astrea.systems:8443` |
+   | `https://api.ai.astrea.systems` | `worker` (chat/vision/tools/image) | Legacy `v1`–`v4` variants served by API | `https://worker.ai.astrea.systems:8443` |
+   | `https://api.ai.astrea.systems` | `media` (image/video) | `v1`–`v4` variants as above | `https://media.ai.astrea.systems:8443` |
+   | `https://api-staging.ai.astrea.systems` (when shared) | `worker` / `media` | Matching staging variants | Corresponding staging/shared worker origin |
+
+   Sign each variant offline using `scripts/direct_deploy.py sign-client-config`:
+
+   ```sh
+   providers/direct/.venv/bin/python scripts/direct_deploy.py sign-client-config \
+     --state /absolute/private/path/axiom-direct-state \
+     --client-config-input client-config-for-api-axiom-stream-v4.json \
+     --client-config-output direct-config-legacy-api-v4.json \
+     --client-config-sequence <next-sequence>
+
+   providers/direct/.venv/bin/python scripts/direct_deploy.py sign-client-config \
+     --state /absolute/private/path/axiom-direct-state \
+     --client-config-input client-config-for-api-ai-astrea-systems-v4.json \
+     --client-config-output direct-config-astrea-api-v4.json \
+     --client-config-sequence <next-sequence>
+   ```
+
+3. **Forward-moving recovery (gated registration & no sequence/policy rollback)**:
+   Because `pool_counters["worker_policy"]` and client `minimum_policy_sequence`
+   floors are monotonically non-decreasing (`worker_policy` accepts equal target
+   sequences across sibling CVMs while rejecting lower sequences) and client
+   `sequence` is strictly increasing, and `prepare` revokes prior deployments
+   in the same state directory, never attempt recovery by re-serving an older
+   `policy.json` or `direct-config` sequence. Instead, recover forward with the
+   same enrollment gate:
+   - First **pause/gate controller enrollment** (`workers[].endpoint` disabled or
+     removed from the replacement origin) before booting the recovery CVM, and
+     coordinate the higher target `--policy-sequence` across any sibling CVM
+     sharing the same controller database so the sibling does not fail renewal
+     with `"worker policy rollback"`.
+   - Prepare, archive `previous-boot.json`, activate, and perform the two-step
+     `Shutdown` -> `offline` -> `Start` transition on the replacement CVM with the
+     higher `--policy-sequence`.
+   - Run Phase 2 Step 1 independent `client-attest.json` + DNS-resolved pinned
+     TLS verification **before** re-enabling controller `workers[].endpoint`
+     routes (so a bad recovery boot cannot auto-register and ratchet
+     `pool_counters["worker_policy"]`).
+   - Then re-open controller routes (primary first, then additional controllers),
+     verify `direct-account` inference/settlement and Phase 3 watchdog health,
+     raise controller `minimum_policy_sequence`, and sign and publish a strictly
+     higher `--client-config-sequence` document per API origin keeping
+     `minimum_policy_sequence` at or above the highest floor already served.
+
+### Phase 5 — Live qualification evidence gate (`ASTAI-8`)
+
+Offline repository CI tests use synthetic fixtures and mocks and cannot prove
+live CVM readiness. Capture and archive qualification records verifying every
+row below for both production endpoints before closing `ASTAI-8`:
+
+| Qualification check | `worker.ai.astrea.systems:8443` | `media.ai.astrea.systems:8443` |
+|---|---|---|
+| Cloudflare DNS-only (`proxied = false`) `A` record resolution | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Production routing without `connect_ip` override | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Fresh AMD SEV-SNP v5 appraisal & approved launch measurement | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Fresh NVIDIA NRAS v4 / claims v3 appraisal | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Bound ephemeral ECDSA P-384 TLS leaf verification | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Primary (`api.ai.astrea.systems`) + legacy (`api.axiom.stream`) leases renewing | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Authenticated inference & receipt settlement via both API origins | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Measured `axiom-web-gateway` egress & end-to-end browser inference | Required in `ASTAI-8` | Required in `ASTAI-8` |
+| Independent per-CVM watchdog restart & recovery check | Required in `ASTAI-8` | Required in `ASTAI-8` |
 
 ## Public model cache and pinned retrieval
 

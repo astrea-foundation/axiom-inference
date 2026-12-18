@@ -1,10 +1,10 @@
-# Axiom inference documentation
+# Astrea AI inference documentation
 
-The direct AstreaAI worker serves encrypted text and image requests from a locally built, measured SEV-SNP guest with independent AMD and NVIDIA verification, account-owned admission and signed metering. The independent text/image Rust pool retains its stronger workload-admission requirements. Local and live evidence below identifies the scope of each profile. Only evidence files present in this repository are linked; older narrative benchmark/capacity records can mention artifacts that were not retained.
+The direct Astrea AI worker serves encrypted text and image requests from a locally built, measured SEV-SNP guest with independent AMD and NVIDIA verification, account-owned admission and signed metering. The independent text/image Rust pool retains its stronger workload-admission requirements. Local and live evidence below identifies the scope of each profile. Only evidence files present in this repository are linked; older narrative benchmark/capacity records can mention artifacts that were not retained.
 
 - [Development validation](development-ci.md) describes automatic dev/PR source checks and non-publishing native installer candidates.
 - [Implementation and runbook](implementation.md) describes the current code, supported features, deployment inputs, tests and rental cleanup.
-- [AstreaAI deployment](direct-verda.md) describes the local trusted build, SNP/Blackwell evidence, verity boot, independent key binding, operator admission, recovery and operating limits.
+- [Astrea AI deployment](direct-verda.md) describes the local trusted build, SNP/Blackwell evidence, verity boot, independent key binding, operator admission, recovery and operating limits.
   - [Generation 18 LoRA-pause production qualification](qa/generation18-lora-paused-production-2026-11-16.json):
     permanent policy 25, base-only images for all clients, fresh hardware/workload/TLS
     verification, restored controller admission and production monitoring, and
@@ -70,4 +70,4 @@ records and do not describe a supported deployment.
 - [Security validation](security-validation.md) defines the threat model, isolation tests, hardware qualification, and release gates.
 - [Existing source review](source-review.md) records the pre-implementation Desktop and gateway baseline. Its source snapshot is historical.
 
-- [Native AstreaAI attestation verifier](native-direct-verifier.md)
+- [Native Astrea AI attestation verifier](native-direct-verifier.md)

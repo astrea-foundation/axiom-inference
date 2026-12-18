@@ -30,14 +30,14 @@ pub struct InsufficientCredit;
 pub struct AuthenticationRejected;
 impl std::fmt::Display for AuthenticationRejected {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Your Axiom session is no longer valid. Sign in again.")
+        f.write_str("Your Astrea AI session is no longer valid. Sign in again.")
     }
 }
 impl std::error::Error for AuthenticationRejected {}
 
 impl std::fmt::Display for InsufficientCredit {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str("Insufficient balance. Top up your Axiom balance to continue.")
+        formatter.write_str("Insufficient balance. Top up your Astrea AI balance to continue.")
     }
 }
 
@@ -1026,11 +1026,23 @@ mod tests {
     }
 
     #[test]
+    fn user_facing_account_errors_use_astrea_ai_branding() {
+        assert_eq!(
+            AuthenticationRejected.to_string(),
+            "Your Astrea AI session is no longer valid. Sign in again."
+        );
+        assert_eq!(
+            InsufficientCredit.to_string(),
+            "Insufficient balance. Top up your Astrea AI balance to continue."
+        );
+    }
+
+    #[test]
     fn only_payment_required_is_a_typed_balance_error() {
         let error =
             check_status(reqwest::StatusCode::PAYMENT_REQUIRED, "metadata rejected").unwrap_err();
         assert!(error.is::<InsufficientCredit>());
-        assert!(error.to_string().contains("Top up your Axiom balance"));
+        assert!(error.to_string().contains("Top up your Astrea AI balance"));
         for status in [
             reqwest::StatusCode::CONFLICT,
             reqwest::StatusCode::BAD_GATEWAY,
