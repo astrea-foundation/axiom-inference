@@ -117,6 +117,28 @@ async def test_relay_forwards_binary_content_type_only_for_exchange():
             assert seen[-1][1] == expected_ct
 
 
+@pytest.mark.parametrize('direct',[True,False])
+def test_child_exit_during_term_or_kill_does_not_skip_reaping(monkeypatch,direct):
+    import subprocess
+    from pathlib import Path
+    from unittest.mock import Mock
+    if direct:
+        from axiom_direct import runtime as supervisor
+    else:
+        monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]/'deploy'))
+        import supervise as supervisor
+    children=[Mock(pid=i) for i in (1,2,3)]
+    children[-1].poll.return_value=0
+    children[0].wait.side_effect=[subprocess.TimeoutExpired('fake',10),0]
+    monkeypatch.setattr(supervisor.os,'killpg',Mock(side_effect=[
+        ProcessLookupError(),PermissionError('denied'),None,ProcessLookupError()]))
+    with pytest.raises(ExceptionGroup) as errors:
+        supervisor.stop_children(children)
+    assert [str(error) for error in errors.value.exceptions]==['denied']
+    assert supervisor.os.killpg.call_count==4
+    assert [child.wait.call_count for child in children]==[2,1,1]
+
+
 async def test_maximum_relay_bodies_stream_concurrently_with_control_capacity():
     import tracemalloc
     from types import SimpleNamespace

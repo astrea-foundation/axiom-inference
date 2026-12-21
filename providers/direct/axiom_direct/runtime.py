@@ -173,6 +173,33 @@ async def supervise(children, http, *, endpoints=None, interval=5, failures=3):
         await asyncio.sleep(interval)
 
 
+def stop_children(children):
+    errors = []
+
+    def signal_group(child, action):
+        try:
+            os.killpg(child.pid, action)
+        except ProcessLookupError:
+            pass  # The process group has already exited.
+        except OSError as error:
+            errors.append(error)
+
+    # Descendants may still share a group after its leader exits.
+    for child in reversed(children):
+        signal_group(child, signal.SIGTERM)
+    for child in children:
+        try:
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                signal_group(child, signal.SIGKILL)
+                child.wait(timeout=10)
+        except (OSError, subprocess.SubprocessError) as error:
+            errors.append(error)
+    if errors:
+        raise ExceptionGroup('workload teardown failed', errors)
+
+
 async def run():
     require(os.geteuid()==0,'measured boot supervisor requires root')
     # No mutable root or provider cloud-init path can activate this runtime.
@@ -290,12 +317,10 @@ async def run():
         print('Axiom boot: public evidence endpoint ready; operator admission required.',flush=True)
         await supervise(children,http,endpoints=[*(ENGINE_HEALTH[n] for n in names),WORKER_LIVE])
     finally:
-        if runner: await runner.cleanup()
-        for child in reversed(children):
-            if child.poll() is None: os.killpg(child.pid,signal.SIGTERM)
-        for child in children:
-            try: child.wait(timeout=10)
-            except subprocess.TimeoutExpired: os.killpg(child.pid,signal.SIGKILL); child.wait()
+        try:
+            if runner: await runner.cleanup()
+        finally:
+            stop_children(children)
 
 
 def main():
