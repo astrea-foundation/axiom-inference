@@ -2,7 +2,7 @@
 """Recover one pinned Verda CVM. Holds cloud credentials, never issuer keys.
 
 Maintenance: create STATE/maintenance before stopping/staging the VM. Remove it
-to resume. Delete STATE/blocked only after investigating exhausted recovery.
+to resume. After investigating exhausted recovery, stop the watchdog and run --recover.
 """
 import argparse
 import asyncio
@@ -169,7 +169,7 @@ def tick(cloud, config, directory, now):
     path=directory/'state.json'
     state=json.loads(path.read_bytes()) if path.exists() else {'phase':'starting','since':now}
     if (directory/'maintenance').exists(): return 'maintenance'
-    if (directory/'blocked').exists(): return 'blocked'
+    if (directory/'blocked').exists() or state.get('phase') == 'blocked': return 'blocked'
     status=cloud.status()
     result=asyncio.run(probe(config)) if status=='running' else 'unavailable'
     action=decide(state,now,status,result,startup_grace=startup_grace_seconds(config))
@@ -187,16 +187,8 @@ def tick(cloud, config, directory, now):
     return result if state['phase']!='blocked' else 'blocked'
 
 
-def main():
-    p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--env-file',type=Path,required=True)
-    p.add_argument('--config',type=Path,required=True)
-    p.add_argument('--state-dir',type=Path,required=True)
-    p.add_argument('--once',action='store_true')
-    args=p.parse_args()
-    os.umask(0o077)
-    config=json.loads(args.config.read_bytes())
-    if set(config)-{'startup_grace_seconds'}!={'instance_id','ip','origin','publisher_key','model_manifest',
+def validate_config(config):
+    if set(config)-{'startup_grace_seconds','verifier'}!={'instance_id','ip','origin','publisher_key','model_manifest',
             'minimum_policy_sequence','deployment_digest'}: raise ValueError('fixed watchdog pins required')
     startup_grace_seconds(config)
     import ipaddress, uuid
@@ -207,6 +199,44 @@ def main():
     url=urlsplit(config['origin'])
     if url.scheme!='https' or not url.hostname or url.path not in ('','/') or url.query or url.fragment or url.username:
         raise ValueError('fixed HTTPS origin required')
+    if 'verifier' in config:
+        from axiom_direct.verify import verifier_binary
+        verifier = config['verifier']
+        if not isinstance(verifier, dict) or set(verifier) != {'binary', 'binary_sha256'}:
+            raise ValueError('verifier requires binary and binary_sha256')
+        verifier_binary(verifier)
+
+
+def recover(cloud, config, directory, now):
+    marker = directory/'blocked'
+    path = directory/'state.json'
+    state = json.loads(path.read_bytes()) if path.exists() else {}
+    if (directory/'maintenance').exists():
+        raise ValueError('maintenance in progress')
+    if not marker.exists() and state.get('phase') != 'blocked':
+        return 'already-unblocked'
+    if cloud.status() != 'running' or asyncio.run(probe(config)) != 'healthy':
+        raise ValueError('recovery requires verified healthy instance')
+    # Preserve the hourly rate limit. Either record alone blocks normal ticks.
+    marker.touch(mode=0o600, exist_ok=True)
+    state.update(phase='monitoring', since=now, failures=0, consecutive=0)
+    state.pop('last_action', None)
+    atomic(path, state)
+    marker.unlink()
+    return 'recovered'
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--env-file',type=Path,required=True)
+    p.add_argument('--config',type=Path,required=True)
+    p.add_argument('--state-dir',type=Path,required=True)
+    p.add_argument('--recover',action='store_true')
+    p.add_argument('--once',action='store_true')
+    args=p.parse_args()
+    os.umask(0o077)
+    config=json.loads(args.config.read_bytes())
+    validate_config(config)
     args.state_dir.mkdir(mode=0o700,parents=True,exist_ok=True)
     mode=args.state_dir.lstat()
     if not stat.S_ISDIR(mode.st_mode) or mode.st_uid!=os.getuid() or mode.st_mode&0o077:
@@ -216,6 +246,9 @@ def main():
     lock=(args.state_dir/'lock').open('a')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     cloud=Cloud(credentials(args.env_file),config)
+    if args.recover:
+        print(json.dumps({'event': recover(cloud,config,args.state_dir,int(time.time()))}))
+        return
     while True:
         try: event=tick(cloud,config,args.state_dir,int(time.time()))
         except Exception as error: event='observation-failed-'+type(error).__name__

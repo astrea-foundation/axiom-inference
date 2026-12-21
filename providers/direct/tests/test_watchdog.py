@@ -164,3 +164,73 @@ def test_observed_start_then_boot_failure_can_recover_without_replaying_an_uncon
     for now in (160,190):assert watchdog.decide(state,now,'offline','unavailable') is None
     assert watchdog.decide(state,220,'offline','unavailable')=='start'
     assert state['consecutive']==2 and not state['started_running']
+
+
+@pytest.mark.parametrize('explicit',[False,True])
+async def test_probe_uses_configured_verifier_or_default(tmp_path, monkeypatch, explicit):
+    import hashlib
+    import httpx
+    from axiom_direct import verify
+
+    config = dict(instance_id='11111111-1111-1111-1111-111111111111', ip='127.0.0.1',
+                  origin='https://worker.invalid', publisher_key='11'*32,
+                  minimum_policy_sequence=1, model_manifest='22'*32, deployment_digest='33'*32)
+    binary=tmp_path/'verifier'
+    binary.write_bytes(b'fixture')
+    binary.chmod(0o700)
+    spec={'binary':str(binary),'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest()}
+    if explicit:
+        config['verifier']=spec
+    watchdog.validate_config(config)
+    for bad in (None, [], {}, {**spec,'binary_sha256':'00'*32}, {**spec,'binary':42}):
+        with pytest.raises(ValueError):
+            watchdog.validate_config({**config,'verifier':bad})
+    seen=[]
+    async def fake_verify(value, verifier):
+        seen.append(verifier)
+        return {'worker':{'deployment_digest':'other'}}
+    monkeypatch.setattr(verify, 'verify', fake_verify)
+    client=httpx.AsyncClient
+    transport=httpx.MockTransport(lambda request: httpx.Response(200,json={}))
+    monkeypatch.setattr(httpx,'AsyncClient',lambda **kwargs: client(transport=transport,**kwargs))
+    assert await watchdog.probe(config)=='unverified'
+    assert seen==[spec if explicit else None]
+
+
+@pytest.mark.parametrize('interruption',['before-marker','after-marker','after-state','after-unlink'])
+def test_recovery_reconciles_partial_state_only_when_healthy(tmp_path, monkeypatch, interruption):
+    import json
+    class Cloud:
+        def status(self): return 'running'
+        def action(self, _): pytest.fail('recovery must not submit a power action')
+    cloud=Cloud()
+    marker=tmp_path/'blocked'
+    path=tmp_path/'state.json'
+    watchdog.atomic(path,dict(phase='blocked',restarts=3,consecutive=3,last_action='start'))
+    monkeypatch.setattr(watchdog,'probe',lambda config: asyncio.sleep(0,result='unverified'))
+    with pytest.raises(ValueError,match='healthy'):
+        watchdog.recover(cloud,{},tmp_path,100)
+    assert watchdog.tick(cloud,{},tmp_path,101)=='blocked'
+    monkeypatch.setattr(watchdog,'probe',lambda config: asyncio.sleep(0,result='healthy'))
+    with monkeypatch.context() as mp:
+        def fail(*args, **kwargs): raise OSError('interrupted')
+        if interruption=='before-marker':
+            mp.setattr(Path,'touch',fail)
+        elif interruption=='after-marker':
+            mp.setattr(watchdog,'atomic',fail)
+        else:
+            unlink=Path.unlink
+            def interrupt_unlink(self,*args,**kwargs):
+                if self==marker and interruption=='after-state': fail()
+                unlink(self,*args,**kwargs)
+                if self==marker: fail()
+            mp.setattr(Path,'unlink',interrupt_unlink)
+        with pytest.raises(OSError,match='interrupted'):
+            watchdog.recover(cloud,{},tmp_path,102)
+    if interruption!='after-unlink':
+        assert watchdog.tick(cloud,{},tmp_path,103)=='blocked'
+    assert watchdog.recover(cloud,{},tmp_path,104) in ('recovered','already-unblocked')
+    assert watchdog.tick(cloud,{},tmp_path,105)=='healthy'
+    state=json.loads(path.read_bytes())
+    assert state['phase']=='monitoring' and state['consecutive']==0 and state['restarts']==3
+    assert 'last_action' not in state and not marker.exists()

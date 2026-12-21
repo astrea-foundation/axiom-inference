@@ -128,6 +128,11 @@ The TLS-pinned liveness probe consumes the complete small response, capped at
 16 KiB after its status line, before closing the connection. This prevents unread
 application data during TLS shutdown from turning a healthy response into a
 false outage. The response deadline and exact bound TLS certificate still apply.
+By default the watchdog resolves `axiom-direct-verify` on its executable path.
+To pin an installation, supply a `verifier` object containing exactly `binary`
+(an absolute executable path) and `binary_sha256` (64 lowercase hex digits).
+The watchdog checks this pin at startup and again for each appraisal.
+
 Each boot gets 20 minutes by default to load its models and start its engines.
 For a larger inventory, set `startup_grace_seconds` in the watchdog's worker
 configuration to cover its measured cold start (up to three hours). A
@@ -159,8 +164,13 @@ the worker tries its ordinary boot-disk cache and the pinned model sources.
 Before staging, manually shutting down, or changing boot artifacts, create
 `maintenance` in the watchdog state directory and confirm the watchdog reports
 maintenance. Remove it only after the intended boot is independently verified.
-A `blocked` sentinel stops power actions after exhausted recovery. Investigate,
-remove that sentinel, and reset the state to `starting` to resume. For planned
+Either the `blocked` sentinel or the persisted blocked phase stops power
+actions. Investigate and restore the instance, stop the watchdog, then run
+the same command with `--recover`. It requires a running instance, fresh
+verified health and no maintenance marker. It resets consecutive failures,
+retains the hourly restart count and clears both blocking records without
+submitting a power action. Retry this command after interruption, then restart
+the watchdog. Leave the state files under watchdog control. For planned
 maintenance of an admitted candidate, use the publisher-approved `boot-stock-next`
 transition below, then one provider Shutdown/Start after customer work drains.
 
