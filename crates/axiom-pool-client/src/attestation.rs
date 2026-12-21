@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 use tokio_util::sync::CancellationToken;
 
@@ -40,9 +40,118 @@ fn verifier_command(binary: &Path) -> Result<Command> {
     Ok(command)
 }
 
+async fn run_verifier(
+    mut command: Command,
+    raw: Vec<u8>,
+    cancel: &CancellationToken,
+    budget: Duration,
+) -> Result<Vec<u8>> {
+    let deadline = tokio::time::Instant::now() + budget;
+    let stop = cancel.child_token();
+    // An outer select may drop verification without polling it again. Keep
+    // ownership in a supervisor which reaps the child on that path as well.
+    let _guard = stop.clone().drop_guard();
+    let supervisor = tokio::spawn(async move {
+        ensure!(!stop.is_cancelled(), "verification cancelled");
+        ensure!(
+            tokio::time::Instant::now() < deadline,
+            "verification deadline"
+        );
+        // OS process creation can block. A timed-out caller can leave while
+        // this owner waits for startup and reaps even a late-starting child.
+        let mut child = tokio::task::spawn_blocking(move || {
+            command
+                .kill_on_drop(true)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+        })
+        .await??;
+        let exchange = async {
+            let mut input = child.stdin.take().context("verifier input")?;
+            let mut output = child
+                .stdout
+                .take()
+                .context("verifier output")?
+                .take(64 * 1024 + 1);
+            let mut bytes = Vec::new();
+            tokio::try_join!(async move { input.write_all(&raw).await }, async {
+                output.read_to_end(&mut bytes).await.map(|_| ())
+            })?;
+            ensure!(bytes.len() <= 64 * 1024, "verifier output limit");
+            ensure!(child.wait().await?.success(), "worker attestation rejected");
+            Ok(bytes)
+        };
+        let result = tokio::select! {
+            biased;
+            _ = stop.cancelled() => Err(anyhow::anyhow!("verification cancelled")),
+            _ = tokio::time::sleep_until(deadline) => Err(anyhow::anyhow!("verification deadline")),
+            result = exchange => result,
+        };
+        if child.id().is_some() {
+            let _ = child.start_kill();
+            child.wait().await?;
+        }
+        result
+    });
+    tokio::select! {
+        biased;
+        result = supervisor => result?,
+        _ = cancel.cancelled() => anyhow::bail!("verification cancelled"),
+        _ = tokio::time::sleep_until(deadline) => anyhow::bail!("verification deadline"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn verifier_deadline_and_cancellation_cover_blocked_input() {
+        for cancelled in [false, true] {
+            let cancel = CancellationToken::new();
+            let signal = cancel.clone();
+            if cancelled {
+                tokio::spawn(async move {
+                    tokio::time::sleep(Duration::from_millis(30)).await;
+                    signal.cancel();
+                });
+            }
+            let mut slow = Command::new("/bin/sleep");
+            slow.arg("10");
+            let error = tokio::time::timeout(
+                Duration::from_secs(2),
+                run_verifier(
+                    slow,
+                    vec![0; 8 * 1024 * 1024],
+                    &cancel,
+                    Duration::from_millis(250),
+                ),
+            )
+            .await
+            .unwrap()
+            .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                if cancelled {
+                    "verification cancelled"
+                } else {
+                    "verification deadline"
+                }
+            );
+        }
+        let result = run_verifier(
+            Command::new("/bin/cat"),
+            b"ok".to_vec(),
+            &CancellationToken::new(),
+            Duration::from_secs(2),
+        )
+        .await
+        .unwrap();
+        assert_eq!(result, b"ok");
+    }
 
     #[cfg(windows)]
     #[tokio::test]
@@ -354,21 +463,14 @@ impl VerifierConfig {
         let input = json!({"evidence":evidence,"context":{"challenge":challenge,"origin":expected.logical_origin,"publisher_key":self.publisher_key,"model_manifest":expected.model_manifest,"now":current,"minimum_policy_sequence":minimum_sequence.max(self.minimum_policy_sequence)},"nvidia":nvidia});
         let raw = serde_json::to_vec(&input)?;
         ensure!(raw.len() <= 8 * 1024 * 1024, "verifier input limit");
-        let mut child = verifier_command(&self.binary)?
-            .kill_on_drop(true)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
-            .spawn()?;
-        let mut stdin = child.stdin.take().context("verifier input")?;
-        stdin.write_all(&raw).await?;
-        drop(stdin);
-        let output = tokio::select! {_=cancel.cancelled()=>anyhow::bail!("verification cancelled"),output=tokio::time::timeout(Duration::from_secs(60),child.wait_with_output())=>output??};
-        ensure!(
-            output.status.success() && output.stdout.len() <= 64 * 1024,
-            "worker attestation rejected"
-        );
-        let appraisal: Appraisal = strict::decode(&output.stdout)?;
+        let output = run_verifier(
+            verifier_command(&self.binary)?,
+            raw,
+            cancel,
+            Duration::from_secs(60),
+        )
+        .await?;
+        let appraisal: Appraisal = strict::decode(&output)?;
         ensure!(
             &appraisal.worker == expected
                 && appraisal.expires_at > super::now()
