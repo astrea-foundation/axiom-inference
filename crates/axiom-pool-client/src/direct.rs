@@ -22,6 +22,7 @@ use serde_json::json;
 use std::{
     net::{IpAddr, SocketAddr},
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio_util::sync::CancellationToken;
@@ -209,7 +210,7 @@ fn execution_request_id(value: Option<&str>) -> Result<String> {
 pub struct DirectClient {
     config: DirectConfig,
     account: Option<crate::PoolClient>,
-    connection: tokio::sync::RwLock<Option<(VerifiedWorker, reqwest::Client)>>,
+    connection: tokio::sync::RwLock<Option<(VerifiedWorker, Arc<reqwest::Client>)>>,
     verification_lock: tokio::sync::Mutex<()>,
     admission: tokio::sync::RwLock<Option<(WorkerIdentity, u64)>>,
     renewal_lock: tokio::sync::Mutex<()>,
@@ -626,15 +627,44 @@ impl DirectClient {
             .and_then(|(worker, _)| worker.public_evidence())
     }
     pub async fn invalidate(&self) {
+        self.invalidate_connection(None).await;
+    }
+
+    async fn invalidate_connection(&self, failed: Option<&Arc<reqwest::Client>>) {
+        let mut slot = self.connection.write().await;
+        if let Some(failed) = failed
+            && !slot
+                .as_ref()
+                .is_some_and(|(_, current)| Arc::ptr_eq(current, failed))
+        {
+            return;
+        }
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        *self.connection.write().await = None;
+        *slot = None;
         *self.admission.write().await = None;
     }
+
+    // Only errors from the pinned worker transport reach this boundary.
+    // Account requests, HTTP statuses, caller callbacks and cancellation do not.
+    async fn transport_result<T>(
+        &self,
+        client: &Arc<reqwest::Client>,
+        result: reqwest::Result<T>,
+    ) -> Result<T> {
+        if result
+            .as_ref()
+            .is_err_and(|error| !error.is_builder() && !error.is_status())
+        {
+            self.invalidate_connection(Some(client)).await;
+        }
+        Ok(result?)
+    }
+
     async fn verified_until(
         &self,
         deadline: u64,
         cancel: &CancellationToken,
-    ) -> Result<(VerifiedWorker, reqwest::Client, bool)> {
+    ) -> Result<(VerifiedWorker, Arc<reqwest::Client>, bool)> {
         // A usable proof never waits behind an independent background refresh.
         if let Some((worker, client)) = self.connection.read().await.as_ref()
             && worker.expires_at() > deadline.saturating_add(5)
@@ -660,6 +690,7 @@ impl DirectClient {
                     worker.expires_at() > deadline,
                     "fresh proof cannot cover request deadline"
                 );
+                let client = Arc::new(client);
                 *slot = Some((worker.clone(), client.clone()));
                 Ok((worker, client, false))
             }
@@ -868,7 +899,7 @@ impl DirectClient {
     async fn ensure_admitted(
         &self,
         worker: &VerifiedWorker,
-        client: &reqwest::Client,
+        client: &Arc<reqwest::Client>,
         deadline: u64,
     ) -> Result<bool> {
         let covers = |value: &Option<(WorkerIdentity, u64)>| {
@@ -909,6 +940,14 @@ impl DirectClient {
             "axiom-pool-admission-v1",
         )?;
         let result = admit(client, &self.config.origin, &lease).await;
+        if result.as_ref().is_err_and(|error| {
+            error
+                .downcast_ref::<reqwest::Error>()
+                .is_some_and(|error| !error.is_builder() && !error.is_status())
+        }) {
+            self.invalidate_connection(Some(client)).await;
+            return result.map(|()| false);
+        }
         let mut slot = self.admission.write().await;
         ensure!(
             self.epoch.load(std::sync::atomic::Ordering::Acquire) == epoch,
@@ -980,14 +1019,6 @@ impl DirectClient {
                 ),
             )
             .await;
-        }
-        // Discard a failed transport/session, but never replay its inference.
-        if result.as_ref().is_err_and(|error| {
-            error
-                .downcast_ref::<axiom_pool_protocol::frames::Rejection>()
-                .is_none()
-        }) {
-            self.invalidate().await;
         }
         result
     }
@@ -1239,7 +1270,8 @@ impl DirectClient {
                 )
                 .body(wire_body)
                 .send()
-                .await?;
+                .await;
+            let response = self.transport_result(&client, response).await?;
             (wire, context, response)
         } else {
             let (sealed, context) = RequestContext::seal(&expected.encryption_key, &plaintext)?;
@@ -1248,7 +1280,8 @@ impl DirectClient {
                 .post(format!("{transport}/v1/exchange"))
                 .json(&sealed)
                 .send()
-                .await?;
+                .await;
+            let response = self.transport_result(&client, response).await?;
             (wire, context, response)
         };
         let response = check_exchange_response_at(
@@ -1300,7 +1333,8 @@ impl DirectClient {
             };
             let Some(bytes) = next else { break };
             ensure!(verified.expires_at() > now(), "proof expired during stream");
-            for fragment in bytes?.chunks(axiom_pool_protocol::MAX_FRAME) {
+            let bytes = self.transport_result(&client, bytes).await?;
+            for fragment in bytes.chunks(axiom_pool_protocol::MAX_FRAME) {
                 for opened in reader.push(fragment)? {
                     let frame = frames.push(&opened)?;
                     timings
@@ -1547,8 +1581,13 @@ mod tests {
         let expiry = now() + 240;
         *client.connection.write().await = Some((
             VerifiedWorker::for_cache_test(expected_worker.clone(), expiry),
-            reqwest::Client::new(),
+            Arc::new(reqwest::Client::new()),
         ));
+        let old = client.connection.read().await.as_ref().unwrap().1.clone();
+        let replacement = Arc::new(reqwest::Client::builder().no_proxy().build().unwrap());
+        client.connection.write().await.as_mut().unwrap().1 = replacement.clone();
+        client.invalidate_connection(Some(&old)).await;
+        assert!(client.connection.read().await.is_some());
         let pending_refresh = client.verification_lock.lock().await;
         let (worker, _, reused) = tokio::time::timeout(
             Duration::from_millis(100),
@@ -1568,6 +1607,19 @@ mod tests {
                 .is_err()
         );
         assert!(client.connection.write().await.is_none());
+        *client.connection.write().await = Some((worker, replacement.clone()));
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let failed = replacement.get(format!("http://{address}")).send().await;
+        assert!(client.transport_result(&replacement, failed).await.is_err());
+        assert!(client.connection.read().await.is_none());
+        let epoch = client.epoch.load(std::sync::atomic::Ordering::Acquire);
+        client.invalidate_connection(Some(&replacement)).await;
+        assert_eq!(
+            client.epoch.load(std::sync::atomic::Ordering::Acquire),
+            epoch
+        );
         *client.admission.write().await = Some((expected_worker, expiry));
         client.invalidate().await;
         assert!(client.admission.write().await.is_none());
@@ -1972,6 +2024,10 @@ mod tests {
         assert_eq!(updated.verifier.binary_sha256, base.verifier.binary_sha256);
         assert_eq!(updated.verifier.publisher_key, base.verifier.publisher_key);
         assert_eq!(updated.verifier.minimum_policy_sequence, 24);
+        let restarted: DirectConfig =
+            serde_json::from_slice(&serde_json::to_vec(&updated).unwrap()).unwrap();
+        assert_eq!(restarted.verifier.minimum_policy_sequence, 24);
+        assert_eq!(base.verifier.minimum_policy_sequence, 23);
         assert_eq!(
             updated.account.as_ref().unwrap().origin,
             "https://api.ai.astrea.systems"
@@ -2367,7 +2423,7 @@ mod tests {
                 expiry,
                 vec!["image".into()],
             ),
-            reqwest::Client::new(),
+            Arc::new(reqwest::Client::new()),
         ));
         *client.admission.write().await = Some((expected_worker, expiry));
 

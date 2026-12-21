@@ -617,9 +617,25 @@ background task checks every 20 seconds and prepares proof and admission for
 Valid foreground cache hits do not wait for the background network request.
 Both proof and admission must still cover the full new request deadline with
 a safety margin; keys, grants and nonces are fresh for every inference.
-Failure discards the cache, explicit Refresh invalidates it, and dropping the
-account provider cancels renewal. Inference is never replayed automatically.
+A failed verification clears the cache. Worker transport errors invalidate
+the matching connection only. Request validation, admission capacity, caller
+cancellation and callback errors leave a usable connection available. After a
+worker is replaced, a cached proof can therefore delay the switch until it no
+longer covers a new request, at most 55 seconds for the normal 180-second chat.
+Explicit Refresh invalidates it and dropping the account provider cancels
+renewal. Inference is never replayed automatically.
 The privacy report retains the proof's original local verification time.
+
+For Direct clients, the installed `minimum_policy_sequence` is the floor for
+each independent verification. A publisher update must preserve or raise that floor. The
+application must save the updated configuration for the new floor to survive
+a restart. An observed policy sequence belongs to the verified proof. When a
+video or quality image outlives its proof, the renewed proof's sequence must
+be at least the previous one. Observations
+alone do not rewrite the installed floor. The separate Pool client also
+raises its in-memory minimum after successful verification and shares that
+value across clones. Constructing a new Pool client initializes the minimum
+from its installed configuration.
 
 Thinking remains On for the user's normal chats. Initial verification and
 admission still have startup costs: the transport check took 14.3 seconds to
