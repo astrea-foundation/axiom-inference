@@ -51,6 +51,14 @@ existing GPU/statement/policy limits. No prompt, response, account, request nonc
 or private key enters this cache. This avoids an AMD KDS download storm when
 independent customers connect to the same CPU.
 
+The worker stores signed receipts before attempting delivery. Each controller
+has its own outbox. The retry loop processes up to 32 eligible receipts per
+pass with four concurrent deliveries. A failed or interrupted delivery backs
+off for 15 seconds, doubling up to 240 seconds. Restart clears the in-memory
+delay and retains the committed file. The same signed receipt can reach the
+controller again after a lost acknowledgement, so settlement must remain
+idempotent.
+
 Concurrent admission preparation waits within the bounded control ingress.
 The worker reuses its own successful full appraisal only when that appraisal
 covers the entire newly signed lease. Client lease expiries align to ten-second

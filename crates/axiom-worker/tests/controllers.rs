@@ -488,6 +488,8 @@ async fn http_402_on_claim_is_treated_as_claim_refused_without_quarantining_cont
 
     let calls = Arc::new(AtomicUsize::new(0));
     let route_calls = calls.clone();
+    let receipts = Arc::new(AtomicUsize::new(0));
+    let seen = receipts.clone();
     let app = Router::new()
         .route(
             "/api/v1/pool/internal/claim",
@@ -513,8 +515,11 @@ async fn http_402_on_claim_is_treated_as_claim_refused_without_quarantining_cont
             }),
         )
         .route(
-            "/api/v1/pool/internal/finish",
-            post(|| async { axum::Json(serde_json::json!({"accepted": true})) }),
+            "/api/v1/pool/internal/receipts",
+            post(move |axum::Json(_): axum::Json<SignedDocument>| {
+                seen.fetch_add(1, Ordering::SeqCst);
+                async { axum::Json(serde_json::json!({"accepted": true})) }
+            }),
         );
     use axum::response::IntoResponse as _;
 
@@ -561,12 +566,14 @@ async fn http_402_on_claim_is_treated_as_claim_refused_without_quarantining_cont
     // First request hits HTTP 402 on claim: must fail closed WITHOUT quarantining!
     let (_, first_ok) = exchange(&core, &f, PRIMARY, "broke-account").await;
     assert!(!first_ok);
+    assert_eq!(receipts.load(Ordering::SeqCst), 0);
     assert!(core.live() && core.accepting() && core.accepting_for(0) && core.ready_for(0));
 
     // Subsequent valid user immediately succeeds on the same boot!
     let (status, second_ok) = exchange(&core, &f, PRIMARY, "healthy-account").await;
     assert_eq!((status, second_ok), (StatusCode::OK, true));
-    assert!(calls.load(Ordering::SeqCst) >= 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(receipts.load(Ordering::SeqCst), 1);
 
     server.abort();
     let _ = std::fs::remove_dir_all(&dir);
