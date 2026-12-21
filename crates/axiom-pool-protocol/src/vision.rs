@@ -265,6 +265,14 @@ fn reference_grid(width: u32, height: u32, budget: u64) -> (u32, u32) {
     best
 }
 
+fn oriented_pixels(raw: &[u8]) -> Result<image::DynamicImage> {
+    let mut decoder = reader(raw, 8192, 128 * 1024 * 1024)?.into_decoder()?;
+    let orientation = decoder.orientation()?;
+    let mut pixels = image::DynamicImage::from_decoder(decoder)?;
+    pixels.apply_orientation(orientation);
+    Ok(pixels)
+}
+
 impl InlineImage {
     /// Generation references retain up to 2048² pixels, independently of chat
     /// vision thumbnails. Resize once onto Comfy's grid and strip metadata.
@@ -332,10 +340,7 @@ impl InlineImage {
             width > 0 && height > 0 && u64::from(width) * u64::from(height) <= 32 * 1024 * 1024,
             "source reference pixel limit"
         );
-        let mut decoder = reader(&raw, 8192, 128 * 1024 * 1024)?.into_decoder()?;
-        let orientation = decoder.orientation()?;
-        let mut pixels = image::DynamicImage::from_decoder(decoder)?;
-        pixels.apply_orientation(orientation);
+        let pixels = oriented_pixels(&raw)?;
         let (width, height) = reference_grid(pixels.width(), pixels.height(), max_pixels);
         let pixels = fit_reference(&pixels, width, height);
         let (encoded, output_mime) = match output_format {
@@ -372,9 +377,7 @@ impl InlineImage {
             width > 0 && height > 0 && u64::from(width) * u64::from(height) <= 32 * 1024 * 1024,
             "source image pixel limit"
         );
-        let image = reader(&raw, 8192, 128 * 1024 * 1024)?
-            .decode()
-            .context("input image decoding failed")?;
+        let image = oriented_pixels(&raw).context("input image decoding failed")?;
         let image = if image.width() > MAX_IMAGE_EDGE || image.height() > MAX_IMAGE_EDGE {
             image.thumbnail(MAX_IMAGE_EDGE, MAX_IMAGE_EDGE)
         } else {
@@ -879,5 +882,44 @@ mod tests {
             InlineImage::from_image_reference_upload("image/png", &large, 5, ReferenceFormat::Png)
                 .unwrap();
         assert_eq!((five.width, five.height), (512, 512));
+    }
+
+    #[test]
+    fn uploads_apply_rotation_and_mirroring_before_dropping_metadata() {
+        let pixels =
+            image::RgbImage::from_fn(64, 32, |x, _| image::Rgb([if x < 32 { 0 } else { 255 }; 3]));
+        let mut jpeg = Cursor::new(Vec::new());
+        pixels.write_to(&mut jpeg, ImageFormat::Jpeg).unwrap();
+        for orientation in [2, 6] {
+            let mut source = jpeg.get_ref().clone();
+            let mut exif =
+                b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0"
+                    .to_vec();
+            exif.extend_from_slice(&[orientation, 0, 0, 0, 0, 0, 0, 0]);
+            source.splice(2..2, exif);
+            let encoded = STANDARD.encode(source);
+            for upload in [
+                InlineImage::from_upload("image/jpeg", &encoded).unwrap(),
+                InlineImage::from_reference_upload("image/jpeg", &encoded).unwrap(),
+            ] {
+                let raw = STANDARD.decode(upload.data).unwrap();
+                let result = image::load_from_memory(&raw).unwrap().to_rgb8();
+                assert_eq!(
+                    result.dimensions(),
+                    if orientation == 2 { (64, 32) } else { (32, 64) }
+                );
+                assert_eq!(result.get_pixel(4, 4)[0] > 128, orientation == 2);
+                assert!(
+                    ImageReader::new(Cursor::new(raw))
+                        .with_guessed_format()
+                        .unwrap()
+                        .into_decoder()
+                        .unwrap()
+                        .exif_metadata()
+                        .unwrap()
+                        .is_none()
+                );
+            }
+        }
     }
 }
