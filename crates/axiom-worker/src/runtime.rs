@@ -726,6 +726,10 @@ impl Core {
                         if !matches!(status, Ok(Ok(()))) {
                             self.quarantine_controller(index);
                             authorization_lost=true;
+                        } else if image_job || video_job {
+                            // The controller authenticated cancellation/revocation
+                            // for this attempt. A closed stream alone never triggers it.
+                            engine_cancel.cancel();
                         }
                         detach_now(&mut detached);
                     },

@@ -519,6 +519,7 @@ impl PrivateEngines {
         &self,
         job: &Job,
         request: ImageRequest,
+        cancel: CancellationToken,
         events: mpsc::Sender<Event>,
     ) -> Result<Completed> {
         let ImageRequest {
@@ -556,19 +557,29 @@ impl PrivateEngines {
         let response = self
             .http
             .post(format!("{origin}/axiom/v1/generate"))
-            .bearer_auth(token)
+            .bearer_auth(&token)
             .json(&request)
             .send()
             .await?
             .error_for_status()?;
-        let image = read_media_response(
-            response,
-            &id,
-            &digest,
-            ResultFormat::Png(width, height),
-            u64::from(steps),
-            job.binding.limits.deadline,
-            &events,
+        let signal = self
+            .http
+            .post(format!("{origin}/axiom/v1/cancel"))
+            .bearer_auth(token)
+            .json(&json!({"job_id": id, "request_sha256": digest}))
+            .timeout(Duration::from_secs(2));
+        let image = drain_media(
+            cancel,
+            signal,
+            read_media_response(
+                response,
+                &id,
+                &digest,
+                ResultFormat::Png(width, height),
+                u64::from(steps),
+                job.binding.limits.deadline,
+                &events,
+            ),
         )
         .await?;
         events
@@ -590,6 +601,7 @@ impl PrivateEngines {
         job: &Job,
         input: Input,
         events: mpsc::Sender<Event>,
+        cancel: CancellationToken,
     ) -> Result<Completed> {
         let Input::Video {
             prompt,
@@ -618,19 +630,29 @@ impl PrivateEngines {
         let response = self
             .http
             .post(format!("{origin}/axiom/v1/generate"))
-            .bearer_auth(token)
+            .bearer_auth(&token)
             .json(&request)
             .send()
             .await?
             .error_for_status()?;
-        let bytes = read_media_response(
-            response,
-            &id,
-            &digest,
-            ResultFormat::Mp4(preset.spec()),
-            preset.steps(),
-            job.binding.limits.deadline,
-            &events,
+        let signal = self
+            .http
+            .post(format!("{origin}/axiom/v1/cancel"))
+            .bearer_auth(token)
+            .json(&json!({"job_id": id, "request_sha256": digest}))
+            .timeout(Duration::from_secs(2));
+        let bytes = drain_media(
+            cancel,
+            signal,
+            read_media_response(
+                response,
+                &id,
+                &digest,
+                ResultFormat::Mp4(preset.spec()),
+                preset.steps(),
+                job.binding.limits.deadline,
+                &events,
+            ),
         )
         .await?;
         events
@@ -661,6 +683,26 @@ impl std::error::Error for DrainedRenderError {}
 enum ResultFormat {
     Png(u32, u32),
     Mp4(axiom_pool_protocol::video::VideoSpec),
+}
+
+/// Only a controller-confirmed cancellation reaches this token. The engine
+/// installs its owner before sending headers. A signal (even a 202 response)
+/// never releases capacity. Always drain the original, identity-bound stream.
+async fn drain_media(
+    cancel: CancellationToken,
+    signal: reqwest::RequestBuilder,
+    read: impl std::future::Future<Output = Result<Vec<u8>>>,
+) -> Result<Vec<u8>> {
+    tokio::pin!(read);
+    tokio::select! {
+        result = &mut read => return result,
+        () = cancel.cancelled() => {}
+    }
+    tokio::select! {
+        result = &mut read => return result,
+        _ = signal.send() => {}
+    }
+    read.await
 }
 
 async fn read_media_response(
@@ -811,6 +853,45 @@ mod image_stream_tests {
         let mut raw = serde_json::to_vec(&value).unwrap();
         raw.push(b'\n');
         raw
+    }
+
+    #[tokio::test]
+    async fn media_cancel_acknowledgement_never_releases_an_undrained_render() {
+        let (ack, acknowledged) = tokio::sync::oneshot::channel();
+        let tx = Arc::new(Mutex::new(Some(ack)));
+        let app = Router::new().route(
+            "/cancel",
+            axum::routing::post(move || {
+                let tx = tx.clone();
+                async move {
+                    tx.lock().await.take().unwrap().send(()).unwrap();
+                    axum::http::StatusCode::ACCEPTED
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/cancel", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let signal = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .post(url);
+        let cancel = CancellationToken::new();
+        let (release, drained) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(drain_media(cancel.clone(), signal, async move {
+            drained.await.unwrap();
+            Err(DrainedRenderError.into())
+        }));
+        cancel.cancel();
+        tokio::time::timeout(Duration::from_secs(3), acknowledged)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!task.is_finished());
+        release.send(()).unwrap();
+        assert!(task.await.unwrap().unwrap_err().is::<DrainedRenderError>());
+        server.abort();
     }
 
     #[tokio::test]
@@ -999,7 +1080,7 @@ impl Engine for PrivateEngines {
                 )
                 .await
             }
-            video @ Input::Video { .. } => self.video(job, video, events).await,
+            video @ Input::Video { .. } => self.video(job, video, events, cancel).await,
             Input::Image {
                 prompt,
                 references,
@@ -1020,6 +1101,7 @@ impl Engine for PrivateEngines {
                         steps,
                         seed,
                     },
+                    cancel,
                     events,
                 )
                 .await

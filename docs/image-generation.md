@@ -106,7 +106,13 @@ prepares references directly from catalog sources with Lanczos3 in linear light 
 premultiplied alpha; this avoids transparent-edge color contamination. Sources
 already on the model grid retain their pixels. Browser preparation uses high
 quality canvas downsampling and PNG instead of the former JPEG quality-0.85
-conversion. Its dimensions are aligned once to avoid another provider resize.
+conversion. The browser keeps source proportions under the upload ceiling.
+The provider chooses adjacent 32-pixel grid dimensions jointly, favoring aspect
+accuracy within the pixel budget. If the residual stretch exceeds 2%, it
+fits the image into the grid rectangle with transparent padding. On negotiated
+WebP routes a bounded sample of at most 4096 pixels selects lossless encoding
+for up to 256 distinct visible RGB colors, ignoring variations in alpha. Other
+references keep quality 92. PNG remains available where WebP was not negotiated.
 
 The generation tool no longer routes references through the one-megapixel
 `view_image` copy, and reference validation has a separate bound from ordinary
@@ -120,10 +126,26 @@ tracks GPU qualification for the measured worker and its supported image sizes.
 
 ## Comfy execution and isolation
 
-The private engine executes the same built-in nodes as the inspected workflow:
-INT8 ConvRot diffusion and Qwen3 VL encoder weights, the BF16 VAE,
-`TextEncodeQwenImage21`, `QwenImage21Cache` with `auto`/`default`, CFG 1,
-Euler, and the eight-interval manual sigma schedule. Source revision and all
+The private engine uses INT8 ConvRot diffusion and Qwen3 VL encoder weights,
+the BF16 VAE, Euler, and the pinned sigma schedules (eight-interval manual
+sigmas at CFG 1 for Fast/legacy mode, and 25-step simple schedule at CFG 3 with
+negative conditioning for `media-v3` Quality mode). With aligned references,
+empty negative prompt and unmodified CFG 1 guidance it runs the positive half
+of the pinned `TextEncodeQwenImage21` recipe and uses `BasicGuider`. The vision
+tower receives RGB over white and the VAE receives all four channels. Custom
+guidance (including `media-v3` Quality mode at CFG 3), sampler hooks and
+unaligned inputs use the full two-branch node and `CFGGuider`. Recheck output
+parity whenever the pinned Comfy revision changes.
+
+Under a process memory limit, the planner estimates full-precision keys and
+values from encoded text, reference latents, layer count and dtype across all
+conditioning branches. It accounts for unloaded denoiser weights and reserves
+2 GiB plus 80 KiB per input or output token for work space. Both device-wide
+free space and the actual allocator budget constrain placement. When necessary
+it unloads the encoder after conditioning, uses a host prefix if sufficient RAM
+remains after a 4 GiB reserve, or recomputes. Comfy can still decline a planned
+cache at sampling time. Uncapped installations retain automatic placement.
+Quantization stays at `default` throughout. Source revision and all
 model sizes/hashes are pinned. Comfy has its own hash-locked Python environment,
 separate from vLLM. The uncensored image LoRA is temporarily disabled as of
 2026-11-16. Every chat model uses the base image model for generation, editing
@@ -144,8 +166,9 @@ signed GPU release. See the
 [asset provenance](../models/loras/README.md).
 
 The engine does not start Comfy's PromptServer, graph executor, history store,
-custom nodes, asset indexing or file input/output nodes. Fixed model weights
-remain resident; each generation creates fresh references, conditioning,
+custom nodes, asset indexing or file input/output nodes. Model weights can stay
+resident or be offloaded under memory pressure. Each generation creates fresh
+references, conditioning,
 guider, noise and latent state. Qwen prefix caching is confined to the sampling
 run and cleared during cleanup. Reference tensors and writable cache models are
 released, and CUDA is synchronized before returning a result or releasing
@@ -158,6 +181,8 @@ worker rejects swapped job identities, unexpected fields, extra results,
 truncation and mismatched PNG digests. The listener retains no completed jobs or
 images and exposes no gallery, upload, view, history or arbitrary graph route.
 A disconnected reader cannot transfer a running GPU job to a new caller.
+A completion event wakes the response writer after cleanup, behind all
+previously reported progress. See [media worker controls](media-worker.md#private-controls-and-measurements).
 Execution or cleanup failure quarantines the engine; uncertain execution retires
 the worker epoch before reuse.
 

@@ -2156,3 +2156,182 @@ async fn queued_request_survives_transient_controller_status_errors_and_honors_c
     running2.into_body().collect().await.unwrap();
     assert!(core_cancel.live() && core_cancel.ready());
 }
+
+#[tokio::test]
+async fn verified_controller_stop_signals_media_engine_while_disconnect_alone_does_not() {
+    use axiom_pool_protocol::types::Operation;
+
+    struct CancelLedger {
+        cancelled: AtomicBool,
+        unknown: AtomicUsize,
+        failed: AtomicUsize,
+    }
+    #[async_trait]
+    impl Admission for CancelLedger {
+        async fn claim(&self, _: &Grant, _: &str, _: &str, _: &str) -> Result<()> {
+            Ok(())
+        }
+        async fn finish(&self, _: &SignedDocument) -> Result<()> {
+            Ok(())
+        }
+        async fn failed(&self, _: &Grant, state: &str) -> Result<()> {
+            if state == "unknown" {
+                self.unknown.fetch_add(1, Ordering::SeqCst);
+            } else {
+                self.failed.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(())
+        }
+        async fn cancelled(&self, _: &Grant) -> Result<bool> {
+            Ok(self.cancelled.load(Ordering::SeqCst))
+        }
+    }
+
+    struct MediaCancelEngine {
+        started: tokio::sync::Notify,
+        release: tokio::sync::Semaphore,
+        saw_cancel: AtomicBool,
+    }
+    #[async_trait]
+    impl Engine for MediaCancelEngine {
+        async fn preflight(
+            &self,
+            _: &Input,
+            _: &axiom_pool_protocol::types::Limits,
+        ) -> Result<u32> {
+            Ok(1)
+        }
+        async fn run(&self, _: &Job, _: Input, _: mpsc::Sender<Event>) -> Result<Completed> {
+            unreachable!()
+        }
+        async fn run_with_cancel(
+            &self,
+            _: &Job,
+            _: Input,
+            sender: mpsc::Sender<Event>,
+            cancel: tokio_util::sync::CancellationToken,
+        ) -> Result<Completed> {
+            self.started.notify_one();
+            tokio::select! {
+                () = cancel.cancelled() => {
+                    self.saw_cancel.store(true, Ordering::SeqCst);
+                }
+                permit = self.release.acquire() => {
+                    permit?.forget();
+                }
+            }
+            let _ = sender
+                .send(Event::Image(
+                    include_bytes!("fixtures/blue-256.png").to_vec(),
+                    256,
+                    256,
+                ))
+                .await;
+            Ok(Completed {
+                usage: Usage {
+                    image_pixels: 256 * 256,
+                    image_steps: 8,
+                    ..Default::default()
+                },
+                finish_reason: "stop".into(),
+            })
+        }
+    }
+
+    let f = Fixture::new();
+    let ledger = Arc::new(CancelLedger {
+        cancelled: AtomicBool::new(false),
+        unknown: AtomicUsize::new(0),
+        failed: AtomicUsize::new(0),
+    });
+    let engine = Arc::new(MediaCancelEngine {
+        started: tokio::sync::Notify::new(),
+        release: tokio::sync::Semaphore::new(0),
+        saw_cancel: AtomicBool::new(false),
+    });
+    let cert = sign(
+        &AdmissionCertificate {
+            protocol: PROTOCOL.into(),
+            worker: f.worker.clone(),
+            expires_at: axiom_worker::now() + 240,
+            max_sequences: 2,
+            token_budget: 131072,
+        },
+        &f.issuer,
+        "axiom-pool-admission-v1",
+    )
+    .unwrap();
+    let core = Core::fixture(
+        f.worker.clone(),
+        Identity::from_bytes(&[10; 32]).unwrap(),
+        f.worker_key.clone(),
+        ControllerSpec {
+            issuer: "https://issuer.example".into(),
+            issuer_key: f.issuer.verifying_key(),
+            admission: ledger.clone(),
+        },
+        cert,
+        engine.clone(),
+    )
+    .unwrap();
+    let app = runtime::router(core.clone());
+
+    let image_input = || Input::Image {
+        prompt: "Synthetic stop fixture".into(),
+        references: vec![],
+        uncensored: false,
+        width: 256,
+        height: 256,
+        steps: 8,
+        seed: 1,
+    };
+
+    // 1. Disconnecting the client stream alone must NOT signal engine_cancel for media.
+    let mut g1 = f.grant("disconnect-media", axiom_worker::now());
+    g1.binding.operation = Operation::Image;
+    let (r1, _, _) = f.request_input(&g1, image_input(), axiom_worker::now());
+    let resp1 = app
+        .clone()
+        .oneshot(
+            Request::post("/v1/exchange")
+                .body(Body::from(serde_json::to_vec(&r1).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp1.status(), StatusCode::OK);
+    engine.started.notified().await;
+    drop(resp1);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(
+        !engine.saw_cancel.load(Ordering::SeqCst),
+        "dropped reader alone must never cancel a media render"
+    );
+    engine.release.add_permits(1);
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert!(core.live() && core.ready());
+    assert_eq!(ledger.unknown.load(Ordering::SeqCst), 0);
+    assert_eq!(ledger.failed.load(Ordering::SeqCst), 1);
+
+    // 2. Controller-authenticated cancellation DOES signal engine_cancel for media.
+    ledger.cancelled.store(true, Ordering::SeqCst);
+    let mut g2 = f.grant("stop-media", axiom_worker::now());
+    g2.binding.operation = Operation::Image;
+    let (r2, _, _) = f.request_input(&g2, image_input(), axiom_worker::now());
+    let resp2 = app
+        .oneshot(
+            Request::post("/v1/exchange")
+                .body(Body::from(serde_json::to_vec(&r2).unwrap()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp2.status(), StatusCode::OK);
+    resp2.into_body().collect().await.unwrap();
+    assert!(
+        engine.saw_cancel.load(Ordering::SeqCst),
+        "controller-confirmed stop must signal media engine_cancel"
+    );
+    assert!(core.live() && core.ready());
+    assert_eq!(ledger.unknown.load(Ordering::SeqCst), 0);
+}

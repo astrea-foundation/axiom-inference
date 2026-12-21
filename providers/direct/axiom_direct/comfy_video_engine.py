@@ -12,6 +12,7 @@ import resource
 import sys
 import tempfile
 
+from .media_runtime import stage
 from .comfy_engine import EngineService, MAX_PNG, MAX_REFERENCE_PIXELS, configure_cuda
 
 REVISION = "5ed33eab17f850482deb13e58f15949d65bdbe5c"
@@ -213,29 +214,39 @@ class VideoRecipe:
     def generate(self, value, report):
         import numpy as np
         from PIL import Image
-        refs = {}
-        for i, encoded in enumerate(value["references"], 1):
-            raw = base64.b64decode(encoded, validate=True)
-            if len(raw) > MAX_PNG:
-                raise ValueError("reference byte limit")
-            with Image.open(io.BytesIO(raw)) as image:
-                if (image.format not in ("PNG", "WEBP") or getattr(image, "n_frames", 1) != 1 or max(image.size) > 8192
-                        or image.width * image.height > MAX_REFERENCE_PIXELS):
-                    raise ValueError("invalid normalized reference")
-                refs[f"ref_image_{i}"] = self.torch.from_numpy(np.asarray(image.convert("RGB"), dtype=np.float32) / 255).unsqueeze(0)
+        with stage("references"):
+            refs = {}
+            for i, encoded in enumerate(value["references"], 1):
+                raw = base64.b64decode(encoded, validate=True)
+                if len(raw) > MAX_PNG:
+                    raise ValueError("reference byte limit")
+                with Image.open(io.BytesIO(raw)) as image:
+                    if (image.format not in ("PNG", "WEBP") or getattr(image, "n_frames", 1) != 1 or max(image.size) > 8192
+                            or image.width * image.height > MAX_REFERENCE_PIXELS):
+                        raise ValueError("invalid normalized reference")
+                    # Match the Qwen vision matte for both the reference and the guide.
+                    # Dropping alpha directly exposes arbitrary hidden RGB to H3.
+                    if "A" in image.getbands() or "transparency" in image.info:
+                        rgba = image.convert("RGBA")
+                        rgb = Image.new("RGB", image.size, "white")
+                        rgb.paste(rgba, mask=rgba.getchannel("A"))
+                    else:
+                        rgb = image.convert("RGB")
+                    refs[f"ref_image_{i}"] = self.torch.from_numpy(np.asarray(rgb, dtype=np.float32) / 255).unsqueeze(0)
         with self.torch.no_grad():
             preset = value["preset"]
             width, height, output_frames = PRESETS[preset]
             pass1_w, pass1_h = pass1_dimensions(preset)
             render_frames = render_frames_for(output_frames)
-            base_positive, latent = self.h3.MiniMaxH3ReferenceToVideo.execute(
-                self.clip.clone(), value["prompt"], pass1_w, pass1_h, render_frames,
-                ref_image_size="match", vae=self.video_vae, audio_vae=self.audio_vae, ref_images=refs).result
-            opening = value["opening_reference_index"]
-            positive_pass1 = base_positive
-            if opening is not None:
-                positive_pass1 = self.h3.MiniMaxH3AddGuide.execute(base_positive, latent, 0, vae=self.video_vae,
-                                                                   image=refs[f"ref_image_{opening + 1}"])[0]
+            with stage("conditioning"):
+                base_positive, latent = self.h3.MiniMaxH3ReferenceToVideo.execute(
+                    self.clip.clone(), value["prompt"], pass1_w, pass1_h, render_frames,
+                    ref_image_size="match", vae=self.video_vae, audio_vae=self.audio_vae, ref_images=refs).result
+                opening = value["opening_reference_index"]
+                positive_pass1 = base_positive
+                if opening is not None:
+                    positive_pass1 = self.h3.MiniMaxH3AddGuide.execute(base_positive, latent, 0, vae=self.video_vae,
+                                                                       image=refs[f"ref_image_{opening + 1}"])[0]
             guider_pass1 = self.sampling.BasicGuider.execute(self.model, positive_pass1)[0]
             noise = self.sampling.RandomNoise.execute(value["seed"])[0]
             sampler = self.sampling.KSamplerSelect.execute("lcm")[0]
@@ -270,39 +281,46 @@ class VideoRecipe:
 
             self.utils.set_progress_bar_global_hook(progress_pass1)
             try:
-                pass1_samples = self.sampling.SamplerCustomAdvanced.execute(
-                    noise, guider_pass1, sampler, sigmas_pass1, latent
-                )[0]
+                with stage("sampling"):
+                    pass1_samples = self.sampling.SamplerCustomAdvanced.execute(
+                        noise, guider_pass1, sampler, sigmas_pass1, latent
+                    )[0]
             finally:
                 self.utils.set_progress_bar_global_hook(None)
 
             # Decode audio from Pass 1 so Pass 2's 3-step visual refine never degrades audio.
-            audio = self.audio.VAEDecodeAudio.execute(self.audio_vae, pass1_samples)[0]
+            with stage("decode"):
+                audio = self.audio.VAEDecodeAudio.execute(self.audio_vae, pass1_samples)[0]
             if audio["sample_rate"] != RATE:
                 raise RuntimeError("unexpected audio sample rate")
 
-            upscaled = self.h3.MiniMaxH3LatentUpscaleWithModel.execute(
-                self.upscaler, pass1_samples, width, height
-            )[0]
+            with stage("upscale"):
+                upscaled = self.h3.MiniMaxH3LatentUpscaleWithModel.execute(
+                    self.upscaler, pass1_samples, width, height
+                )[0]
             if opening is not None:
                 # MiniMax H3 keyframes share the target latent's spatial grid, so Pass 2
                 # must re-anchor the opening guide against the upscaled canvas rather than
                 # reusing Pass 1's ~0.3 MP keyframe latent.
-                positive_pass2 = self.h3.MiniMaxH3AddGuide.execute(base_positive, upscaled, 0, vae=self.video_vae,
-                                                                   image=refs[f"ref_image_{opening + 1}"])[0]
+                with stage("conditioning"):
+                    positive_pass2 = self.h3.MiniMaxH3AddGuide.execute(base_positive, upscaled, 0, vae=self.video_vae,
+                                                                       image=refs[f"ref_image_{opening + 1}"])[0]
                 guider_pass2 = self.sampling.BasicGuider.execute(self.model, positive_pass2)[0]
             else:
                 guider_pass2 = guider_pass1
             self.utils.set_progress_bar_global_hook(progress_pass2)
             try:
-                pass2_samples = self.sampling.SamplerCustomAdvanced.execute(
-                    noise, guider_pass2, sampler, sigmas_pass2, upscaled
-                )[0]
+                with stage("sampling"):
+                    pass2_samples = self.sampling.SamplerCustomAdvanced.execute(
+                        noise, guider_pass2, sampler, sigmas_pass2, upscaled
+                    )[0]
             finally:
                 self.utils.set_progress_bar_global_hook(None)
 
-            frames = self.nodes.VAEDecode().decode(self.video_vae, pass2_samples)[0]
-            return mux(frames, audio["waveform"], preset)
+            with stage("decode"):
+                frames = self.nodes.VAEDecode().decode(self.video_vae, pass2_samples)[0]
+            with stage("encode"):
+                return mux(frames, audio["waveform"], preset)
 
     def cleanup(self):
         self.utils.set_progress_bar_global_hook(None)
