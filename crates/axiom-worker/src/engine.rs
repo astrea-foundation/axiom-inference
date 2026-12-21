@@ -85,7 +85,7 @@ fn chat_messages(messages: &[axiom_pool_protocol::types::Message]) -> Vec<Value>
 }
 fn chat_template(effort: &str) -> Result<Value> {
     ensure!(
-        ["medium", "none"].contains(&effort),
+        axiom_pool_protocol::types::REASONING_EFFORTS.contains(&effort),
         "unsupported reasoning template"
     );
     if effort == "none" {
@@ -1176,6 +1176,12 @@ mod chat_contract_tests {
                                     }));
                                     Body::from(format!("{c1}{c2}"))
                                 }
+                                "success" => Body::from(format!("data: {}\n\ndata: [DONE]\n\n", json!({
+                                    "id": format!("chatcmpl-{req_id}"),
+                                    "model":"example",
+                                    "choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}],
+                                    "usage":{"prompt_tokens":100,"completion_tokens":1}
+                                }))),
                                 "wrong_id" => {
                                     let c1 = format!("data: {}\n\ndata: [DONE]\n\n", json!({
                                         "id": "chatcmpl-tampered",
@@ -1214,6 +1220,41 @@ mod chat_contract_tests {
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         (format!("http://{addr}"), server)
+    }
+
+    #[tokio::test]
+    async fn reasoning_capabilities_match_validation_and_engine_completion() {
+        let (origin, server) = mock_llm(Arc::new(AtomicBool::new(true)), "success").await;
+        let engine = PrivateEngines::new(Some(origin), None, Some("example".into()), None).unwrap();
+        let grant = axiom_pool_protocol::test_support::Fixture::new().grant("chat", crate::now());
+        for effort in axiom_pool_protocol::types::REASONING_EFFORTS
+            .iter()
+            .copied()
+            .chain(["high", "low", "other"])
+        {
+            let input = Input::Chat {
+                messages: vec![axiom_pool_protocol::types::Message::text("user", "hi")],
+                max_tokens: 10,
+                reasoning_effort: effort.into(),
+                tools: vec![],
+            };
+            if matches!(effort, "high" | "low" | "other") {
+                assert!(input.validate_reasoning().is_err());
+                assert!(input.validate(&grant.binding).is_err());
+                assert!(chat_template(effort).is_err());
+                continue;
+            }
+            input.validate(&grant.binding).unwrap();
+            let job = Job {
+                engine_id: axiom_pool_protocol::random_id(),
+                binding: grant.binding.clone(),
+                cache_salt: "salt".into(),
+            };
+            let (tx, _rx) = mpsc::channel(8);
+            let result = engine.run(&job, input, tx).await.unwrap();
+            assert_eq!(result.finish_reason, "stop");
+        }
+        server.abort();
     }
 
     #[tokio::test]

@@ -255,7 +255,22 @@ pub enum Input {
 fn is_false(value: &bool) -> bool {
     !*value
 }
+pub const REASONING_EFFORTS: &[&str] = &["medium", "none"];
+
 impl Input {
+    pub fn validate_reasoning(&self) -> Result<()> {
+        if let Self::Chat {
+            reasoning_effort, ..
+        } = self
+        {
+            ensure!(
+                REASONING_EFFORTS.contains(&reasoning_effort.as_str()),
+                "unsupported reasoning effort"
+            );
+        }
+        Ok(())
+    }
+
     pub fn operation(&self) -> Operation {
         match self {
             Self::Chat { .. } => Operation::Chat,
@@ -298,8 +313,8 @@ impl Input {
             Self::Chat {
                 messages,
                 max_tokens,
-                reasoning_effort,
                 tools,
+                ..
             } => {
                 ensure!(
                     binding.operation == Operation::Chat
@@ -309,10 +324,7 @@ impl Input {
                         && *max_tokens <= binding.limits.output_tokens,
                     "invalid chat"
                 );
-                ensure!(
-                    ["low", "medium", "high", "none"].contains(&reasoning_effort.as_str()),
-                    "invalid reasoning/tools"
-                );
+                self.validate_reasoning()?;
                 crate::tools::definitions(tools)?;
                 let mut image_pixels = 0u64;
                 for m in messages {

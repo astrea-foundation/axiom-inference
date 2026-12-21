@@ -637,6 +637,9 @@ raises its in-memory minimum after successful verification and shares that
 value across clones. Constructing a new Pool client initializes the minimum
 from its installed configuration.
 
+The Rust clients and worker accept `medium` and `none` for chat reasoning.
+The latter disables thinking on the medium template. Other modes return
+`unsupported reasoning effort` before the client requests a reservation.
 Thinking remains On for the user's normal chats. Initial verification and
 admission still have startup costs: the transport check took 14.3 seconds to
 prepare, and the first engine request after this boot took 22.2 seconds to

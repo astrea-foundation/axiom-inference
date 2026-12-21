@@ -565,6 +565,7 @@ impl PoolClient {
         pinned: Option<&attestation::VerifiedWorker>,
         cancel: &CancellationToken,
     ) -> Result<PreparedRequest> {
+        input.validate_reasoning()?;
         let operation = input.operation();
         let challenge = axiom_pool_protocol::random_challenge();
         let key = ClientKey::from_signing(&self.key);

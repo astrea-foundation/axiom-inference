@@ -1039,6 +1039,7 @@ impl DirectClient {
         let mut timings = DirectTimings::default();
         limits.validate(now())?;
         let request_id = execution_request_id(options.request_id)?;
+        input.validate_reasoning()?;
         let operation = input.operation();
         let video_operation = operation == Operation::Video;
         if let Input::Video { preset, .. } = &input {
@@ -1588,6 +1589,35 @@ mod tests {
         client.connection.write().await.as_mut().unwrap().1 = replacement.clone();
         client.invalidate_connection(Some(&old)).await;
         assert!(client.connection.read().await.is_some());
+        #[cfg(feature = "test-fixture")]
+        {
+            let invalid = Input::Chat {
+                messages: vec![],
+                max_tokens: 1,
+                reasoning_effort: "high".into(),
+                tools: vec![],
+            };
+            let limits = axiom_pool_protocol::test_support::Fixture::new()
+                .grant("test", now())
+                .binding
+                .limits;
+            let error = client
+                .execute_with(
+                    invalid,
+                    limits,
+                    None,
+                    |_| async { Ok(()) },
+                    CancellationToken::new(),
+                )
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(error.to_string(), "unsupported reasoning effort");
+            assert!(Arc::ptr_eq(
+                &client.connection.read().await.as_ref().unwrap().1,
+                &replacement
+            ));
+        }
         let pending_refresh = client.verification_lock.lock().await;
         let (worker, _, reused) = tokio::time::timeout(
             Duration::from_millis(100),
