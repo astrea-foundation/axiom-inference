@@ -1785,6 +1785,16 @@ async fn per_request_chat_error_and_cancelled_chat_keep_worker_alive_while_unhea
             match self.mode.load(Ordering::SeqCst) {
                 1 => Err(axiom_worker::engine::EngineRequestError("bad tool call").into()),
                 2 => Err(anyhow::anyhow!("integrity failure")),
+                5 | 6 => {
+                    let text = if self.mode.load(Ordering::SeqCst) == 5 {
+                        "over budget".to_owned()
+                    } else {
+                        "\n".repeat(axiom_pool_protocol::MAX_FRAME / 2)
+                    };
+                    sender.send(Event::Text(text)).await?;
+                    cancel.cancelled().await;
+                    Err(axiom_worker::engine::ChatCancelled.into())
+                }
                 4 => {
                     self.started.notify_one();
                     cancel.cancelled().await;
@@ -1879,6 +1889,53 @@ async fn per_request_chat_error_and_cancelled_chat_keep_worker_alive_while_unhea
     response.into_body().collect().await.unwrap();
     assert!(core.live() && core.ready());
     assert_eq!(ledger.unknown.load(Ordering::SeqCst), 0);
+
+    for scenario in [5, 6] {
+        mode.store(scenario, Ordering::SeqCst);
+        let mut grant = f.grant("budget-user", axiom_worker::now());
+        if scenario == 5 {
+            grant.binding.limits.output_bytes = 5;
+        }
+        let (request, context, _) = f.request(&grant, "hello", axiom_worker::now());
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/v1/exchange")
+                    .body(Body::from(serde_json::to_vec(&request).unwrap()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let mut reader = context
+            .response(
+                response.headers()["axiom-pool-response-nonce"]
+                    .to_str()
+                    .unwrap(),
+            )
+            .unwrap();
+        let body = tokio::time::timeout(
+            std::time::Duration::from_secs(3),
+            response.into_body().collect(),
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .to_bytes();
+        let frames = reader.push(&body).unwrap();
+        reader.finish().unwrap();
+        let kinds: Vec<_> = frames
+            .iter()
+            .map(|frame| {
+                serde_json::from_slice::<axiom_pool_protocol::frames::Frame>(&frame.plaintext)
+                    .unwrap()
+                    .kind
+            })
+            .collect();
+        assert_eq!(kinds, ["accepted", "error"]);
+        assert!(core.live() && core.ready());
+        assert_eq!(ledger.receipts.load(Ordering::SeqCst), 0);
+        assert_eq!(ledger.unknown.load(Ordering::SeqCst), 0);
+    }
 
     // #6: Repeated chat stop/disconnect cancels vLLM & releases Ticket immediately even with max_sequences=1.
     mode.store(4, Ordering::SeqCst);

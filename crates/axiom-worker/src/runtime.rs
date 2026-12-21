@@ -890,6 +890,17 @@ impl Core {
             run.grant.charge(&result.usage)?;
             Ok(result)
         }.await;
+        // A valid chat delta can exceed the encoded frame budget after JSON
+        // escaping. Drain it like an output limit. A closed sink instead takes
+        // the detached path, and integrity failures still quarantine the lane.
+        if chat_job
+            && result
+                .as_ref()
+                .is_err_and(|e| e.is::<axiom_pool_protocol::frames::FrameLimit>())
+        {
+            chat_request_error = true;
+            engine_cancel.cancel();
+        }
         drop(receiver);
         if status_active {
             status_task.abort();
