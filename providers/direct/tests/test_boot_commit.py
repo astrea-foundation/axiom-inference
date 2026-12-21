@@ -125,3 +125,43 @@ def test_boot_cleanup_attempts_both_and_preserves_both_failures(tmp_path,monkeyp
         boot_commit.restore_mounts(tmp_path,True)
     assert [str(error) for error in errors.value.exceptions]==['/usr/bin/umount','/usr/bin/mount']
     assert calls[-1][-2:]==['remount,ro',str(tmp_path)]
+
+
+def test_activation_runtime_checked_before_boot_changes(monkeypatch,tmp_path):
+    import subprocess
+    from pathlib import Path
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3]/'scripts'))
+    import direct_deploy
+    calls=[]
+    def remote(host, command):
+        calls.append(command)
+        if not (tmp_path/command[0].lstrip('/')).is_file():
+            raise subprocess.CalledProcessError(127,command)
+        return 'ok'
+    monkeypatch.setattr(direct_deploy,'remote',remote)
+    with pytest.raises(RuntimeError,match='activation-runtime'):
+        direct_deploy.activate('fixture')
+    assert len(calls)==1 and calls[0][1:3]==['-I','-c']
+    # Run the documented stage against an empty temporary prefix. Every
+    # external program is a fixture and the command path is isolated.
+    script=(Path(__file__).resolve().parents[3]/'deploy/direct/prepare.sh').read_text()
+    for name,body in {
+        'apt-get':'exit 0',
+        'python3':'/bin/mkdir -p "$3/bin"; /bin/cp "$PATH/bootstrap" "$3/bin/python"',
+        'bootstrap':'/bin/cp "$PATH/uv" "${0%/*}/uv"',
+        'uv': '''case "$1" in
+            python) exit 0 ;;
+            venv) /bin/mkdir -p "$4/bin"; /bin/cp "$0" "$4/bin/python" ;;
+            pip) [[ "$2" == install || "$2" == check ]] ;;
+            *) exit 1 ;;
+        esac'''
+    }.items():
+        fake=tmp_path/name
+        fake.write_text('#!/bin/bash\nset -eu\n'+body+'\n')
+        fake.chmod(0o700)
+    subprocess.run(['/bin/bash','-s','--','activation-runtime'],text=True,check=True,
+                   env={'PATH':str(tmp_path)},input=script.replace('/opt/',str(tmp_path)+'/opt/'))
+    assert not (tmp_path/'opt/axiom/vllm').exists()
+    assert direct_deploy.activate('fixture')=='ok'
+    assert calls[1]==calls[0]
+    assert calls[-1]==['/opt/axiom/attestation/bin/python','/opt/axiom-src/deploy/direct/activate_boot.py']

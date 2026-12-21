@@ -5,20 +5,29 @@ src=${AXIOM_DIRECT_SOURCE:-/opt/axiom-src}
 uv=/opt/axiom-bootstrap/bin/uv
 export DEBIAN_FRONTEND=noninteractive UV_PYTHON_INSTALL_DIR=/opt/axiom/python
 case "${1:?stage required}" in
-dependencies)
+activation-runtime|dependencies)
   apt-get update -qq
-  apt-get install -y --no-install-recommends python3-venv build-essential cmake ninja-build git curl \
-    ca-certificates pkg-config libssl-dev squashfs-tools cryptsetup-bin initramfs-tools rsync jq
+  packages=(python3-venv ca-certificates)
+  if [[ "$1" == dependencies ]]; then
+    packages+=(build-essential cmake ninja-build git curl pkg-config libssl-dev squashfs-tools cryptsetup-bin initramfs-tools rsync jq)
+  fi
+  apt-get install -y --no-install-recommends "${packages[@]}"
   if [[ ! -x "$uv" ]]; then
     python3 -m venv /opt/axiom-bootstrap
     /opt/axiom-bootstrap/bin/python -m pip install uv==0.13.6
   fi
   "$uv" python install 3.12.16
   python=/opt/axiom/python/cpython-3.12.16-linux-x86_64-gnu/bin/python3.12
-  for environment in attestation vllm comfy; do
+  environments=(attestation)
+  if [[ "$1" == dependencies ]]; then environments+=(vllm comfy); fi
+  for environment in "${environments[@]}"; do
     if [[ ! -x "/opt/axiom/$environment/bin/python" ]]; then "$uv" venv --python "$python" "/opt/axiom/$environment"; fi
   done
   "$uv" pip install --python /opt/axiom/attestation/bin/python --require-hashes -r "$src/deploy/direct/requirements.lock"
+  if [[ "$1" == activation-runtime ]]; then
+    "$uv" pip check --python /opt/axiom/attestation/bin/python
+    exit 0
+  fi
   "$uv" pip install --python /opt/axiom/vllm/bin/python --require-hashes -r "$src/deploy/direct/vllm-requirements.lock"
   "$uv" pip install --python /opt/axiom/comfy/bin/python --index-strategy unsafe-best-match \
     --extra-index-url https://download.pytorch.org/whl/cu130 --require-hashes -r "$src/deploy/direct/comfy-requirements.lock"

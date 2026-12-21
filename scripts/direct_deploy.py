@@ -356,6 +356,18 @@ def prepare(args,state):
         publish(args.ssh,state,output,model_sources=args.model_sources)
 
 
+ACTIVATION_PYTHON = '/opt/axiom/attestation/bin/python'
+
+
+def activate(host):
+    try:
+        remote(host, [ACTIVATION_PYTHON, '-I', '-c',
+                      "import sys; sys.path.insert(0, '/opt/axiom'); import axiom_direct.cli, axiom_direct.release"])
+    except subprocess.CalledProcessError as error:
+        raise RuntimeError('missing activation runtime: run deploy/direct/prepare.sh activation-runtime first') from error
+    return remote(host, [ACTIVATION_PYTHON, '/opt/axiom-src/deploy/direct/activate_boot.py'])
+
+
 def publish(host,state,output,model_sources=None):
     keys=state/'keys'; authority=json.loads((keys/'authority.json').read_text())
     manifest,raw=signed_payload(json.loads((output/'release.json').read_text()),authority['publisher_key'],MANIFEST_DOMAIN)
@@ -543,7 +555,7 @@ def main():
         verify_release(manifest,json.loads((state/'policy.json').read_text()),authority['publisher_key'],
             {'deployment_digest':sha256(raw),'worker_id':value['worker_id'],'logical_origin':value['origin'],
                 'model_manifest':value['model_manifest']},int(time.time()),1)
-        print(remote(args.ssh,['/opt/axiom/attestation/bin/python','/opt/axiom-src/deploy/direct/activate_boot.py']))
+        print(activate(args.ssh))
     else: prepare(args,state)
 
 

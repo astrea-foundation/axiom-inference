@@ -985,6 +985,14 @@ building. The ordinary local builder remains available with the default
 
 ## Activate, qualify and recover
 
+Local preparation and upload stage the public source and candidate files.
+A clean stock SSH guest also needs the activation interpreter. After upload,
+run `bash /opt/axiom-src/deploy/direct/prepare.sh activation-runtime` on the
+stock guest as root. This stage provisions Python 3.12.16 and installs the
+hash-locked attestation dependencies in `/opt/axiom/attestation`. An existing
+`dependencies` installation already includes this runtime. Activation checks
+that the interpreter can import the required modules before staging boot links.
+
 After inspecting the locally signed artifacts and completing the loader
 checks, stage the boot links:
 
