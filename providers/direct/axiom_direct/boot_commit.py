@@ -39,6 +39,19 @@ def write_boot_links(host, kernel, initrd):
         (host/name).unlink(missing_ok=True)
 
 
+def restore_mounts(host, mounted):
+    commands = [['/usr/bin/umount', str(host/'boot')]] if mounted else []
+    commands.append(['/usr/bin/mount', '-o', 'remount,ro', str(host)])
+    failures = []
+    for command in commands:
+        try:
+            subprocess.run(command, check=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            failures.append(error)
+    if failures:
+        raise ExceptionGroup('boot mount cleanup failed', failures)
+
+
 def main():
     control=decode_json(Path('/run/axiom-release/boot-control.json').read_bytes(),8192)
     require(set(control)=={'kernel_path','initrd_path','boot_partition','stock_kernel_path',
@@ -72,8 +85,7 @@ def main():
         temporary.replace(marker)
         os.sync()
     finally:
-        if mounted: subprocess.run(['/usr/bin/umount',str(host/'boot')],check=True)
-        subprocess.run(['/usr/bin/mount','-o','remount,ro',str(host)],check=True)
+        restore_mounts(host, mounted)
 
 
 if __name__=='__main__': main()

@@ -111,3 +111,17 @@ def test_stock_next_main_mounts_only_configured_boot_partition_and_always_restor
     if device: expected.append(['/usr/bin/umount',str(host/'boot')])
     expected.append(['/usr/bin/mount','-o','remount,ro',str(host)])
     assert calls==expected
+
+
+def test_boot_cleanup_attempts_both_and_preserves_both_failures(tmp_path,monkeypatch):
+    from axiom_direct import boot_commit
+    calls=[]
+    def fail(command,check):
+        assert check
+        calls.append(command)
+        raise OSError(command[0])
+    monkeypatch.setattr(boot_commit.subprocess,'run',fail)
+    with pytest.raises(ExceptionGroup) as errors:
+        boot_commit.restore_mounts(tmp_path,True)
+    assert [str(error) for error in errors.value.exceptions]==['/usr/bin/umount','/usr/bin/mount']
+    assert calls[-1][-2:]==['remount,ro',str(tmp_path)]
