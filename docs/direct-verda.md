@@ -606,7 +606,9 @@ references can come from attachments or generated images in the same
 conversation. References are normalized to bounded PNGs before encryption,
 rechecked in the worker, and counted in signed terminal input-pixel usage.
 The image engine's result is bound to all generation parameters and ordered
-reference bytes.
+reference bytes. Each engine generates a fresh 192-bit random namespace and
+appends a checked 64-bit sequence to form each private job ID. Cancellation
+never reuses a number. Across engine restarts uniqueness is probabilistic.
 Both regular uploads and references apply image orientation before resizing
 and remove the source metadata. The image LoRA is temporarily disabled for every chat model;
 generation, editing and regeneration use the base image model.

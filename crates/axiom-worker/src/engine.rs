@@ -6,8 +6,11 @@ use axiom_pool_protocol::{
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
-use tokio::sync::{Mutex, mpsc};
+use std::{
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -175,6 +178,74 @@ pub trait Engine: Send + Sync {
         self.run(job, input, events).await
     }
 }
+// Each image future owns its ID through drain. Reopening an engine starts a
+// fresh 192-bit namespace, and no completion or cancellation recycles a suffix.
+struct ImageIds {
+    namespace: [u8; 24],
+    sequence: AtomicU64,
+}
+impl ImageIds {
+    fn new() -> Self {
+        Self {
+            namespace: rand::random(),
+            sequence: AtomicU64::new(0),
+        }
+    }
+    fn next(&self) -> Result<String> {
+        let n = self
+            .sequence
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .map_err(|_| anyhow::anyhow!("image job sequence exhausted"))?;
+        Ok(format!("{}{:016x}", hex::encode(self.namespace), n))
+    }
+}
+
+#[cfg(test)]
+mod image_id_tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_image_ids_have_constant_storage_and_never_wrap() {
+        let ids = ImageIds::new();
+        let all = std::thread::scope(|scope| {
+            let tasks: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| (0..8200).map(|_| ids.next().unwrap()).collect::<Vec<_>>()))
+                .collect();
+            tasks
+                .into_iter()
+                .flat_map(|task| task.join().unwrap())
+                .collect::<std::collections::HashSet<_>>()
+        });
+        assert_eq!(all.len(), 65600);
+        assert!(
+            all.iter()
+                .all(|id| axiom_pool_protocol::hex_bytes(id, 32).is_ok())
+        );
+        assert_eq!(std::mem::size_of_val(&ids), 32);
+        assert!(!all.contains(&ImageIds::new().next().unwrap()));
+        ids.sequence.store(u64::MAX, Ordering::Relaxed);
+        assert!(ids.next().is_err());
+        assert!(ids.next().is_err());
+    }
+
+    #[tokio::test]
+    async fn cancellation_does_not_recycle_an_image_id() {
+        let ids = std::sync::Arc::new(ImageIds::new());
+        let task_ids = ids.clone();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let id = task_ids.next().unwrap();
+            sender.send(id.clone()).unwrap();
+            std::future::pending::<()>().await;
+            id
+        });
+        let first = receiver.await.unwrap();
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert_ne!(ids.next().unwrap(), first);
+    }
+}
+
 pub struct PrivateEngines {
     http: reqwest::Client,
     llm_origin: Option<String>,
@@ -182,7 +253,7 @@ pub struct PrivateEngines {
     image_origin: Option<String>,
     quality_images: bool,
     model: Option<String>,
-    image_ids: Arc<Mutex<BTreeSet<String>>>,
+    image_ids: ImageIds,
 }
 pub async fn bounded_json(mut response: reqwest::Response, limit: usize) -> Result<Value> {
     let mut bytes = Zeroizing::new(Vec::new());
@@ -241,7 +312,7 @@ impl PrivateEngines {
             image_origin,
             quality_images: false,
             model,
-            image_ids: Arc::new(Mutex::new(BTreeSet::new())),
+            image_ids: ImageIds::new(),
         })
     }
 
@@ -537,13 +608,7 @@ impl PrivateEngines {
             .context("image engine unavailable")?;
         use sha2::{Digest, Sha256};
         self.validate_image_limits(width, height, steps)?;
-        let id = hex::encode(rand::random::<[u8; 32]>());
-        let mut seen = self.image_ids.lock().await;
-        ensure!(
-            seen.len() < 65536 && seen.insert(id.clone()),
-            "image job identity reused"
-        );
-        drop(seen);
+        let id = self.image_ids.next()?;
         let input_image_pixels: u64 = references.iter().map(|image| image.pixels()).sum();
         let references: Vec<_> = references.into_iter().map(|image| image.data).collect();
         let mut request = json!({"prompt":prompt,"uncensored":uncensored,
@@ -800,7 +865,8 @@ async fn read_media_response(
 mod image_stream_tests {
     use super::*;
     use axum::{Router, body::Body, routing::get};
-    use std::convert::Infallible;
+    use std::{convert::Infallible, sync::Arc};
+    use tokio::sync::Mutex;
 
     #[test]
     fn image_profiles_preserve_legacy_and_pixel_limits() {
@@ -1120,7 +1186,10 @@ mod chat_contract_tests {
         response::{IntoResponse, Response},
         routing::{get, post},
     };
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize},
+    };
 
     async fn mock_llm(
         healthy: Arc<AtomicBool>,
