@@ -17,6 +17,10 @@ from pathlib import Path
 import re
 import sys
 import tempfile
+import threading
+from time import perf_counter_ns
+
+from .media_runtime import RenderStats, count, plan_prefix, stage
 from .image_policy import (UNCENSORED_LORA_FILE, UNCENSORED_LORA_BYTES,
                            UNCENSORED_LORA_SHA256)
 from .runtime_policy import default_runtime, validate_runtime, runtime_digest, selected_image_policy
@@ -151,6 +155,7 @@ def configure_cuda(torch, argv):
         # DynamicVRAM can allocate outside the PyTorch caching allocator.
         argv.append("--disable-dynamic-vram")
         torch.cuda.set_per_process_memory_fraction(fraction, device=0)
+        return fraction
 
 
 def _on_readonly_mount(path, mountinfo_path=Path("/proc/self/mountinfo")):
@@ -214,7 +219,7 @@ class ComfyRecipe:
                     "--preview-method", "none", "--reserve-vram", "2",
                     "--disable-all-custom-nodes", "--disable-partner-nodes", "--disable-metadata", "--disable-assets"]
         import torch
-        configure_cuda(torch, sys.argv)
+        self.fraction = configure_cuda(torch, sys.argv)
         import nodes
         import folder_paths
         import comfy.model_management
@@ -291,31 +296,51 @@ class ComfyRecipe:
     def _generate(self, value, report):
         import numpy as np
         from PIL import Image
-        images = {}
-        ref_count = len(value["references"])
-        ref_budget = image_reference_pixel_budget(ref_count) if getattr(self, "model_profile", "legacy") == "media-v3" else MAX_REFERENCE_PIXELS
-        for i, encoded in enumerate(value["references"], 1):
-            raw = base64.b64decode(encoded, validate=True)
-            if len(raw) > MAX_PNG:
-                raise DrainedRenderError("reference byte limit")
-            with Image.open(io.BytesIO(raw)) as image:
-                if (image.format not in ("PNG", "WEBP") or getattr(image, "n_frames", 1) != 1
-                        or max(image.size) > 8192 or image.width * image.height > MAX_REFERENCE_PIXELS):
-                    raise DrainedRenderError("normalized PNG or WebP reference required")
-                rgba = image.convert("RGBA")
-                if getattr(self, "model_profile", "legacy") == "media-v3":
-                    target_w, target_h = target_reference_dimensions(image.width, image.height, ref_budget)
-                    if (target_w, target_h) != (image.width, image.height):
-                        arr = resize_reference_lanczos_linear(np.asarray(rgba, dtype=np.uint8), target_w, target_h)
+        with stage("references"):
+            images = {}
+            ref_count = len(value["references"])
+            ref_budget = image_reference_pixel_budget(ref_count) if getattr(self, "model_profile", "legacy") == "media-v3" else MAX_REFERENCE_PIXELS
+            for i, encoded in enumerate(value["references"], 1):
+                raw = base64.b64decode(encoded, validate=True)
+                if len(raw) > MAX_PNG:
+                    raise DrainedRenderError("reference byte limit")
+                with Image.open(io.BytesIO(raw)) as image:
+                    if (image.format not in ("PNG", "WEBP") or getattr(image, "n_frames", 1) != 1
+                            or max(image.size) > 8192 or image.width * image.height > MAX_REFERENCE_PIXELS):
+                        raise DrainedRenderError("normalized PNG or WebP reference required")
+                    rgba = image.convert("RGBA")
+                    if getattr(self, "model_profile", "legacy") == "media-v3":
+                        target_w, target_h = target_reference_dimensions(image.width, image.height, ref_budget)
+                        if (target_w, target_h) != (image.width, image.height):
+                            arr = resize_reference_lanczos_linear(np.asarray(rgba, dtype=np.uint8), target_w, target_h)
+                        else:
+                            arr = np.array(rgba, dtype=np.float32) / 255.0
                     else:
                         arr = np.array(rgba, dtype=np.float32) / 255.0
-                else:
-                    arr = np.array(rgba, dtype=np.float32) / 255.0
-                images[f"image_{i}"] = self.torch.from_numpy(arr).unsqueeze(0)
+                    images[f"image_{i}"] = self.torch.from_numpy(arr).unsqueeze(0)
         # LoRA switching restores parameter backups on the next request. Those
         # tensors need version counters; inference_mode makes them unrestorable.
         with self.torch.no_grad():
             return self._sample(value, images, report)
+
+    def _positive(self, clip, prompt, images):
+        """Positive half of pinned TextEncodeQwenImage21 at resolution=0.
+
+        Inputs are ordered by _generate. The vision tower sees alpha over white,
+        while the VAE receives the original RGBA tensor at the prepared size.
+        """
+        import node_helpers
+        vision, latents = [], []
+        for image in images.values():
+            rgba = image[:1]
+            alpha = rgba[..., 3:]
+            vision.append(rgba[..., :3] * alpha + (1.0 - alpha))
+            latents.append(self.vae.encode(rgba))
+        tokens = clip.tokenize(prompt, images=vision, keep_vision=not latents, prevent_empty_text=True)
+        positive = clip.encode_from_tokens_scheduled(tokens)
+        if latents:
+            positive = node_helpers.conditioning_set_values(positive, {"reference_latents": latents}, append=True)
+        return positive
 
     def _sample(self, value, images, report):
         import numpy as np
@@ -326,36 +351,52 @@ class ComfyRecipe:
             quality_mode = requested_steps == QUALITY_STEPS
             selected = self.model if quality_mode else self.turbo_model
             negative_prompt = MEDIA_V3_NEGATIVE_PROMPT if quality_mode else ""
-            model = self.qwen.QwenImage21Cache.execute(selected, "auto", "default")[0]
-            clip = self.clip.clone()
-            positive, negative, _ = self.qwen.TextEncodeQwenImage21.execute(
-                clip, value["prompt"], negative_prompt, vae=self.vae, resolution=0, images=images).result
             cfg = QUALITY_CFG if quality_mode else 1.0
-            guider = self.sampling.CFGGuider.execute(model, positive, negative, cfg)[0]
-            noise = self.sampling.RandomNoise.execute(value["seed"])[0]
-            sampler = self.sampling.KSamplerSelect.execute("euler")[0]
-            if quality_mode:
-                sigmas = self.sampling.BasicScheduler.execute(model, "simple", QUALITY_STEPS, 1.0)[0]
-                steps = QUALITY_STEPS
-            else:
-                sigmas = self.sampling.ManualSigmas.execute(SIGMAS)[0]
-                steps = FAST_STEPS
+            sampler_name = "euler"
+            steps = QUALITY_STEPS if quality_mode else FAST_STEPS
         else:
             if requested_steps != FAST_STEPS:
                 raise DrainedRenderError("legacy image engine supports only 8 steps")
             # Each job selects an immutable patcher. Never append adapters to a
             # previously patched model or carry the previous request's mode forward.
             selected = self.uncensored_model if value.get("uncensored", False) and self.runtime["image"]["lora"] is not None else self.model
-            model = self.qwen.QwenImage21Cache.execute(selected, "auto", "default")[0]
-            clip = self.clip.clone()
-            positive, negative, _ = self.qwen.TextEncodeQwenImage21.execute(
-                clip, value["prompt"], "", vae=self.vae, resolution=0, images=images).result
             settings = self.runtime["image"]
-            guider = self.sampling.CFGGuider.execute(model, positive, negative, settings["cfg"])[0]
-            noise = self.sampling.RandomNoise.execute(value["seed"])[0]
-            sampler = self.sampling.KSamplerSelect.execute(settings["sampler"])[0]
-            sigmas = self.sampling.ManualSigmas.execute(",".join(str(s) for s in settings["sigmas"]))[0]
+            negative_prompt = ""
+            cfg = settings["cfg"]
+            sampler_name = settings["sampler"]
             steps = len(settings["sigmas"]) - 1
+        clip = self.clip.clone()
+        # Only use this path for the pinned, unmodified CFG 1 sampler. Preserve
+        # upstream rounding for old, unaligned clients and all custom guidance.
+        options = selected.model_options
+        single = (cfg == 1 and not negative_prompt
+                  and not options.get("disable_cfg1_optimization")
+                  and not any(key.startswith("sampler_") for key in options)
+                  and all(img.shape[1] % 32 == img.shape[2] % 32 == 0 for img in images.values()))
+        with stage("conditioning"):
+            if single:
+                count("single_pass")
+                branches = [self._positive(clip, value["prompt"], images)]
+            else:
+                positive, negative, _ = self.qwen.TextEncodeQwenImage21.execute(
+                    clip, value["prompt"], negative_prompt, vae=self.vae, resolution=0, images=images).result
+                branches = [positive, negative]
+        placement = plan_prefix(self.torch, self.management, selected, clip, branches,
+                                value["width"] * value["height"], getattr(self, "fraction", None))
+        model = self.qwen.QwenImage21Cache.execute(selected, placement, "default")[0]
+        if single:
+            guider = self.sampling.BasicGuider.execute(model, branches[0])[0]
+        else:
+            guider = self.sampling.CFGGuider.execute(model, *branches, cfg)[0]
+        noise = self.sampling.RandomNoise.execute(value["seed"])[0]
+        sampler = self.sampling.KSamplerSelect.execute(sampler_name)[0]
+        if profile == "media-v3":
+            if quality_mode:
+                sigmas = self.sampling.BasicScheduler.execute(model, "simple", QUALITY_STEPS, 1.0)[0]
+            else:
+                sigmas = self.sampling.ManualSigmas.execute(SIGMAS)[0]
+        else:
+            sigmas = self.sampling.ManualSigmas.execute(",".join(str(s) for s in settings["sigmas"]))[0]
         latent = self.nodes.EmptyLatentImage().generate(value["width"], value["height"], 1)[0]
         def progress(current, total, preview=None, **kwargs):
             if type(current) is not int or type(total) is not int or total != steps or not 0 <= current <= total:
@@ -363,15 +404,18 @@ class ComfyRecipe:
             report({"kind": "progress", "value": current, "max": total})
         self.utils.set_progress_bar_global_hook(progress)
         try:
-            sampled = self.sampling.SamplerCustomAdvanced.execute(noise, guider, sampler, sigmas, latent)[0]
+            with stage("sampling"):
+                sampled = self.sampling.SamplerCustomAdvanced.execute(noise, guider, sampler, sigmas, latent)[0]
         finally:
             self.utils.set_progress_bar_global_hook(None)
-        pixels = self.nodes.VAEDecode().decode(self.vae, sampled)[0]
+        with stage("decode"):
+            pixels = self.nodes.VAEDecode().decode(self.vae, sampled)[0]
         if pixels.shape[0] != 1:
             raise RuntimeError("unexpected output batch")
         array = np.clip(255.0 * pixels[0].cpu().numpy(), 0, 255).astype(np.uint8)
         output = io.BytesIO()
-        Image.fromarray(array).save(output, format="PNG", compress_level=4)
+        with stage("encode"):
+            Image.fromarray(array).save(output, format="PNG", compress_level=4)
         if output.tell() > MAX_PNG:
             raise DrainedRenderError("output image byte limit")
         return output.getvalue()
@@ -400,11 +444,34 @@ class EngineService:
         self.recipe, self.token = recipe, token
         self.validate, self.media, self.isolated = validate, media, isolated
         self.active, self.healthy = False, True
+        self.running = None
+        self.stats = RenderStats()
 
-    async def generate(self, request):
+    def _authorize(self, request):
         from aiohttp import web
         if not hmac.compare_digest(request.headers.get("Authorization", ""), "Bearer " + self.token):
             raise web.HTTPForbidden()
+
+    async def cancel(self, request):
+        from aiohttp import web
+        self._authorize(request)
+        if not request.content_length or request.content_length > 512:
+            raise web.HTTPBadRequest()
+        job = await request.json()
+        if self.running is None or job != self.running[0]:
+            raise web.HTTPConflict()
+        self.running[1].set()
+        # Acknowledges the signal only. Wait for the original response to drain.
+        return web.Response(status=202)
+
+    async def metrics(self, request):
+        from aiohttp import web
+        self._authorize(request)
+        return web.json_response(dict(self.stats.totals), headers={"Cache-Control": "no-store"})
+
+    async def generate(self, request):
+        from aiohttp import web
+        self._authorize(request)
         if self.active or not self.healthy:
             raise web.HTTPServiceUnavailable()
         self.active = True  # Claim before awaiting body reads, including concurrent submissions.
@@ -431,35 +498,46 @@ class EngineService:
         except BaseException:
             self.active = False
             raise
-        queue = asyncio.Queue(maxsize=64)
+        # Progress callbacks and the done sentinel are posted in order. A reader
+        # can fall behind by at most one job (up to 64 signed sampling steps).
+        queue = asyncio.Queue()
         loop = asyncio.get_running_loop()
+        cancelled = threading.Event()
+        self.running = ({"job_id": value["job_id"], "request_sha256": value["request_sha256"]}, cancelled)
+
         def report(event):
+            if cancelled.is_set():
+                count("cancelled")
+                raise DrainedRenderError()
             loop.call_soon_threadsafe(queue.put_nowait, event)
+
         def execute():
-            try:
-                return self.recipe.generate(value, report)
-            except DrainedRenderError:
-                raise
-            except Exception:
-                if self.isolated:
-                    raise DrainedRenderError from None
-                raise
-            finally:
-                self.recipe.cleanup()
+            cuda = getattr(getattr(self.recipe, "torch", None), "cuda", None)
+            with self.stats.render(cuda):
+                try:
+                    return self.recipe.generate(value, report)
+                except DrainedRenderError:
+                    raise
+                except Exception:
+                    if self.isolated:
+                        raise DrainedRenderError from None
+                    raise
+                finally:
+                    with stage("cleanup"):
+                        self.recipe.cleanup()
+
         task = asyncio.create_task(asyncio.to_thread(execute))
+        task.add_done_callback(lambda _: queue.put_nowait(None))
         response = web.StreamResponse(headers={"Content-Type": "application/x-ndjson", "Cache-Control": "no-store"})
         async def send(event):
             event = {"job_id": value["job_id"], "request_sha256": value["request_sha256"], **event}
             await response.write(json.dumps(event, separators=(",", ":")).encode() + b"\n")
         try:
             await response.prepare(request)
-            while not task.done() or not queue.empty():
-                try:
-                    event = await asyncio.wait_for(queue.get(), .25)
-                except TimeoutError:
-                    continue
+            while (event := await queue.get()) is not None:
                 await send(event)
             raw = await asyncio.shield(task)  # Cleanup has completed before result delivery.
+            delivery_start = perf_counter_ns()
             result = {"kind": "result", self.media + "_base64": base64.b64encode(raw).decode(),
                       self.media + "_sha256": hashlib.sha256(raw).hexdigest()}
             if self.media == "image":
@@ -468,6 +546,7 @@ class EngineService:
                     result["runtime_policy_sha256"] = value["runtime_policy_sha256"]
             await send(result)
             await response.write_eof()
+            self.stats.totals["ipc_delivery_us"] += (perf_counter_ns() - delivery_start) // 1000
         except DrainedRenderError:
             await send({"kind": "drained_error"})
             await response.write_eof()
@@ -491,6 +570,7 @@ class EngineService:
                     break
             if task.cancelled() or (task.exception() is not None and not isinstance(task.exception(), DrainedRenderError)):
                 self.healthy = False
+            self.running = None
             self.active = False
             value.clear()
         return response
@@ -508,6 +588,8 @@ class EngineService:
                 "uncensored_lora": selected_image_policy(True, runtime)["lora"],
                 "runtime_policy_sha256": runtime_digest(runtime)}, status=200 if self.healthy else 503)
         app.router.add_get("/axiom/v1/health", health)
+        app.router.add_post("/axiom/v1/cancel", self.cancel)
+        app.router.add_get("/axiom/v1/metrics", self.metrics)
         app.router.add_post("/axiom/v1/generate", self.generate)
         return app
 

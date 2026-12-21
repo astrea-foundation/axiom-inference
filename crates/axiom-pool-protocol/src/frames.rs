@@ -54,6 +54,15 @@ pub fn prefix_hash(request_digest: &str, nonce: &[u8]) -> Result<Sha256> {
     hash.update(nonce);
     Ok(hash)
 }
+#[derive(Debug)]
+pub struct FrameLimit;
+impl std::fmt::Display for FrameLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("stream limit")
+    }
+}
+impl std::error::Error for FrameLimit {}
+
 pub struct Transcript {
     pub binding_hash: String,
     pub request_hash: String,
@@ -80,7 +89,8 @@ impl Transcript {
         hex::encode(self.hash.clone().finalize())
     }
     pub fn frame(&mut self, kind: &str, data: Value) -> Result<Vec<u8>> {
-        ensure!(!self.terminal && self.sequence < 65536, "stream ended");
+        ensure!(!self.terminal, "stream ended");
+        ensure!(self.sequence < 65536, FrameLimit);
         let frame = Frame {
             protocol: PROTOCOL.into(),
             binding_sha256: self.binding_hash.clone(),
@@ -93,7 +103,7 @@ impl Transcript {
         raw.push(b'\n');
         ensure!(
             raw.len() <= crate::MAX_FRAME && self.bytes + raw.len() <= crate::MAX_RESPONSE,
-            "stream limit"
+            FrameLimit
         );
         if matches!(kind, "terminal" | "rejected") {
             self.terminal = true;

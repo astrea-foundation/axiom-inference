@@ -78,7 +78,7 @@ async def test_read_only_seed_authenticates_private_bytes_and_never_receives_wri
         assert object_path.read_bytes()==b'corrupt'
 
 
-@pytest.mark.parametrize('server', ['range', 'whole', 'wrong_offset', 'wrong_bytes', 'short'])
+@pytest.mark.parametrize('server', ['range', 'whole', 'wrong_offset', 'wrong_bytes', 'short', 'first_retry', 'first_bad'])
 @pytest.mark.asyncio
 async def test_large_model_download_authenticates_every_range_and_final_file(tmp_path, monkeypatch, server):
     import hashlib
@@ -100,6 +100,8 @@ async def test_large_model_download_authenticates_every_range_and_final_file(tmp
             return httpx.Response(200, content=data)
         start, end = map(int, request.headers['Range'].removeprefix('bytes=').split('-'))
         ranges.append((start, end))
+        if start == 0 and (server == 'first_bad' or (server == 'first_retry' and len(ranges) == 1)):
+            return httpx.Response(503)
         body = data[start:end + 1]
         returned_end = end
         if start == 10:
@@ -114,15 +116,51 @@ async def test_large_model_download_authenticates_every_range_and_final_file(tmp
     dest = tmp_path/'private'/'model'
     cache = tmp_path/'cache'
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
-        if server in ('whole', 'range'):
+        if server in ('whole', 'range', 'first_retry'):
             await models.materialize(item, dest, http, cache=cache)
             assert dest.read_bytes() == data and (cache/item['sha256']).read_bytes() == data
+            if server == 'first_retry':
+                assert ranges.count((0,4)) == 2
             if server == 'range':
                 assert sorted(ranges) == [(s, min(s + 4, len(data) - 1)) for s in range(0, len(data), 5)]
         else:
             with pytest.raises(ValueError):
                 await models.materialize(item, dest, http, cache=cache)
             assert not dest.exists() and not list(dest.parent.iterdir()) and not (cache/item['sha256']).exists()
+
+
+@pytest.mark.parametrize('valid', [True, False])
+async def test_source_ignoring_ranges_is_not_bound_by_the_range_deadline_or_retried_in_place(tmp_path, monkeypatch, valid):
+    import asyncio
+    import hashlib
+    import httpx
+    from axiom_direct import model_download
+
+    data = bytes(range(12))
+    item = {**tiny_model(), 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    monkeypatch.setattr(model_download, 'PARALLEL_THRESHOLD', 5)
+    monkeypatch.setattr(model_download, 'RANGE_BYTES', 5)
+    monkeypatch.setattr(model_download, 'RANGE_SECONDS', 0.05)
+    requests = []
+
+    async def body():
+        yield data[:6]
+        await asyncio.sleep(0.2)
+        yield data[6:] if valid else b'?' * 6
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, content=body())
+
+    path = tmp_path/'model'
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http:
+        if valid:
+            await model_download.download(http, 'https://models.example.com/model', path, item)
+            assert path.read_bytes() == data
+        else:
+            with pytest.raises(ValueError, match='hash/size'):
+                await model_download.download(http, 'https://models.example.com/model', path, item)
+    assert len(requests) == 1
 
 
 @pytest.mark.asyncio

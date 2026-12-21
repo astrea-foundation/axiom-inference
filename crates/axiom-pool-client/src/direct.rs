@@ -22,6 +22,7 @@ use serde_json::json;
 use std::{
     net::{IpAddr, SocketAddr},
     path::PathBuf,
+    sync::Arc,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio_util::sync::CancellationToken;
@@ -209,7 +210,7 @@ fn execution_request_id(value: Option<&str>) -> Result<String> {
 pub struct DirectClient {
     config: DirectConfig,
     account: Option<crate::PoolClient>,
-    connection: tokio::sync::RwLock<Option<(VerifiedWorker, reqwest::Client)>>,
+    connection: tokio::sync::RwLock<Option<(VerifiedWorker, Arc<reqwest::Client>)>>,
     verification_lock: tokio::sync::Mutex<()>,
     admission: tokio::sync::RwLock<Option<(WorkerIdentity, u64)>>,
     renewal_lock: tokio::sync::Mutex<()>,
@@ -272,11 +273,23 @@ impl std::fmt::Display for UploadExpired {
 }
 impl std::error::Error for UploadExpired {}
 
+/// A head-of-line poll already waited for capacity. Repeat the authenticated
+/// check promptly, keeping the usual capacity error and admission deadline.
+#[derive(Debug)]
+pub struct QueueRecheck;
+impl std::fmt::Display for QueueRecheck {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("media queue recheck requested")
+    }
+}
+impl std::error::Error for QueueRecheck {}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum QueueStatus {
     Disabled,
     Ready,
     Waiting {
+        recheck: bool,
         position: Option<u16>,
         estimated_wait_seconds: Option<u32>,
     },
@@ -290,6 +303,7 @@ impl QueueStatus {
         match value["status"].as_str() {
             Some("ready") => Ok(Self::Ready),
             Some("waiting") => Ok(Self::Waiting {
+                recheck: value["recheck"].as_bool() == Some(true),
                 position: value["position"]
                     .as_u64()
                     .and_then(|n| u16::try_from(n).ok())
@@ -303,10 +317,13 @@ impl QueueStatus {
         }
     }
 
-    fn turn(self, waiting: CapacityUnavailable) -> Result<bool> {
+    pub fn turn(self, waiting: CapacityUnavailable) -> Result<bool> {
         match self {
             Self::Disabled => Ok(false),
             Self::Ready => Ok(true),
+            Self::Waiting { recheck: true, .. } => {
+                Err(anyhow::Error::new(waiting).context(QueueRecheck))
+            }
             Self::Waiting { .. } => Err(waiting.into()),
         }
     }
@@ -610,15 +627,44 @@ impl DirectClient {
             .and_then(|(worker, _)| worker.public_evidence())
     }
     pub async fn invalidate(&self) {
+        self.invalidate_connection(None).await;
+    }
+
+    async fn invalidate_connection(&self, failed: Option<&Arc<reqwest::Client>>) {
+        let mut slot = self.connection.write().await;
+        if let Some(failed) = failed
+            && !slot
+                .as_ref()
+                .is_some_and(|(_, current)| Arc::ptr_eq(current, failed))
+        {
+            return;
+        }
         self.epoch.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        *self.connection.write().await = None;
+        *slot = None;
         *self.admission.write().await = None;
     }
+
+    // Only errors from the pinned worker transport reach this boundary.
+    // Account requests, HTTP statuses, caller callbacks and cancellation do not.
+    async fn transport_result<T>(
+        &self,
+        client: &Arc<reqwest::Client>,
+        result: reqwest::Result<T>,
+    ) -> Result<T> {
+        if result
+            .as_ref()
+            .is_err_and(|error| !error.is_builder() && !error.is_status())
+        {
+            self.invalidate_connection(Some(client)).await;
+        }
+        Ok(result?)
+    }
+
     async fn verified_until(
         &self,
         deadline: u64,
         cancel: &CancellationToken,
-    ) -> Result<(VerifiedWorker, reqwest::Client, bool)> {
+    ) -> Result<(VerifiedWorker, Arc<reqwest::Client>, bool)> {
         // A usable proof never waits behind an independent background refresh.
         if let Some((worker, client)) = self.connection.read().await.as_ref()
             && worker.expires_at() > deadline.saturating_add(5)
@@ -644,6 +690,7 @@ impl DirectClient {
                     worker.expires_at() > deadline,
                     "fresh proof cannot cover request deadline"
                 );
+                let client = Arc::new(client);
                 *slot = Some((worker.clone(), client.clone()));
                 Ok((worker, client, false))
             }
@@ -852,7 +899,7 @@ impl DirectClient {
     async fn ensure_admitted(
         &self,
         worker: &VerifiedWorker,
-        client: &reqwest::Client,
+        client: &Arc<reqwest::Client>,
         deadline: u64,
     ) -> Result<bool> {
         let covers = |value: &Option<(WorkerIdentity, u64)>| {
@@ -893,6 +940,14 @@ impl DirectClient {
             "axiom-pool-admission-v1",
         )?;
         let result = admit(client, &self.config.origin, &lease).await;
+        if result.as_ref().is_err_and(|error| {
+            error
+                .downcast_ref::<reqwest::Error>()
+                .is_some_and(|error| !error.is_builder() && !error.is_status())
+        }) {
+            self.invalidate_connection(Some(client)).await;
+            return result.map(|()| false);
+        }
         let mut slot = self.admission.write().await;
         ensure!(
             self.epoch.load(std::sync::atomic::Ordering::Acquire) == epoch,
@@ -943,31 +998,27 @@ impl DirectClient {
         F: FnMut(axiom_pool_protocol::frames::Frame) -> Fut + Send,
         Fut: std::future::Future<Output = Result<()>> + Send,
     {
+        let media = matches!(input.operation(), Operation::Image | Operation::Video);
         let reservation = tokio::sync::Mutex::new(None::<String>);
         let result = tokio::select! { _=cancel.cancelled()=>Err(anyhow::anyhow!("cancelled")),
         result=self.execute_inner(input,limits,options,on_frame,&cancel,&reservation)=>result };
         if result.is_err()
             && let (Some(account), Some(id)) = (&self.account, reservation.lock().await.as_ref())
         {
-            // The controller releases unclaimed holds and fences claimed work.
-            // It never marks an uncertain execution idle or replays it.
+            // On a failed exchange, release an unclaimed media hold without
+            // requesting a sampler stop. Only Stop should fence a claimed render.
+            // Older controllers ignore Prefer and retain their previous behavior.
+            let preference = (media && !cancel.is_cancelled()).then_some("release-unclaimed");
             let _ = tokio::time::timeout(
                 Duration::from_secs(3),
-                account.metadata(
+                account.metadata_with_preference(
                     "control",
                     json!({"reservation_id":id,"action":"cancel"}),
                     &CancellationToken::new(),
+                    preference,
                 ),
             )
             .await;
-        }
-        // Discard a failed transport/session, but never replay its inference.
-        if result.as_ref().is_err_and(|error| {
-            error
-                .downcast_ref::<axiom_pool_protocol::frames::Rejection>()
-                .is_none()
-        }) {
-            self.invalidate().await;
         }
         result
     }
@@ -988,6 +1039,7 @@ impl DirectClient {
         let mut timings = DirectTimings::default();
         limits.validate(now())?;
         let request_id = execution_request_id(options.request_id)?;
+        input.validate_reasoning()?;
         let operation = input.operation();
         let video_operation = operation == Operation::Video;
         if let Input::Video { preset, .. } = &input {
@@ -1219,7 +1271,8 @@ impl DirectClient {
                 )
                 .body(wire_body)
                 .send()
-                .await?;
+                .await;
+            let response = self.transport_result(&client, response).await?;
             (wire, context, response)
         } else {
             let (sealed, context) = RequestContext::seal(&expected.encryption_key, &plaintext)?;
@@ -1228,7 +1281,8 @@ impl DirectClient {
                 .post(format!("{transport}/v1/exchange"))
                 .json(&sealed)
                 .send()
-                .await?;
+                .await;
+            let response = self.transport_result(&client, response).await?;
             (wire, context, response)
         };
         let response = check_exchange_response_at(
@@ -1280,7 +1334,8 @@ impl DirectClient {
             };
             let Some(bytes) = next else { break };
             ensure!(verified.expires_at() > now(), "proof expired during stream");
-            for fragment in bytes?.chunks(axiom_pool_protocol::MAX_FRAME) {
+            let bytes = self.transport_result(&client, bytes).await?;
+            for fragment in bytes.chunks(axiom_pool_protocol::MAX_FRAME) {
                 for opened in reader.push(fragment)? {
                     let frame = frames.push(&opened)?;
                     timings
@@ -1412,6 +1467,7 @@ mod tests {
             assert_eq!(
                 status(value),
                 QueueStatus::Waiting {
+                    recheck: false,
                     position: None,
                     estimated_wait_seconds: None
                 }
@@ -1420,6 +1476,7 @@ mod tests {
         assert_eq!(
             status(json!({"status":"waiting","position":2,"estimated_wait_seconds":55})),
             QueueStatus::Waiting {
+                recheck: false,
                 position: Some(2),
                 estimated_wait_seconds: Some(55)
             }
@@ -1427,10 +1484,19 @@ mod tests {
         assert_eq!(
             status(json!({"status":"waiting","estimated_wait_seconds":165})),
             QueueStatus::Waiting {
+                recheck: false,
                 position: None,
                 estimated_wait_seconds: Some(165)
             }
         );
+        let hint = status(json!({"status":"waiting","recheck":true}))
+            .turn(CapacityUnavailable::QueuedVideo)
+            .unwrap_err();
+        assert!(hint.is::<QueueRecheck>());
+        assert!(matches!(
+            hint.downcast_ref(),
+            Some(CapacityUnavailable::QueuedVideo)
+        ));
         assert!(QueueStatus::from_metadata(&json!({"status":"other"})).is_err());
     }
 
@@ -1516,8 +1582,42 @@ mod tests {
         let expiry = now() + 240;
         *client.connection.write().await = Some((
             VerifiedWorker::for_cache_test(expected_worker.clone(), expiry),
-            reqwest::Client::new(),
+            Arc::new(reqwest::Client::new()),
         ));
+        let old = client.connection.read().await.as_ref().unwrap().1.clone();
+        let replacement = Arc::new(reqwest::Client::builder().no_proxy().build().unwrap());
+        client.connection.write().await.as_mut().unwrap().1 = replacement.clone();
+        client.invalidate_connection(Some(&old)).await;
+        assert!(client.connection.read().await.is_some());
+        #[cfg(feature = "test-fixture")]
+        {
+            let invalid = Input::Chat {
+                messages: vec![],
+                max_tokens: 1,
+                reasoning_effort: "high".into(),
+                tools: vec![],
+            };
+            let limits = axiom_pool_protocol::test_support::Fixture::new()
+                .grant("test", now())
+                .binding
+                .limits;
+            let error = client
+                .execute_with(
+                    invalid,
+                    limits,
+                    None,
+                    |_| async { Ok(()) },
+                    CancellationToken::new(),
+                )
+                .await
+                .err()
+                .unwrap();
+            assert_eq!(error.to_string(), "unsupported reasoning effort");
+            assert!(Arc::ptr_eq(
+                &client.connection.read().await.as_ref().unwrap().1,
+                &replacement
+            ));
+        }
         let pending_refresh = client.verification_lock.lock().await;
         let (worker, _, reused) = tokio::time::timeout(
             Duration::from_millis(100),
@@ -1537,6 +1637,19 @@ mod tests {
                 .is_err()
         );
         assert!(client.connection.write().await.is_none());
+        *client.connection.write().await = Some((worker, replacement.clone()));
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        drop(listener);
+        let failed = replacement.get(format!("http://{address}")).send().await;
+        assert!(client.transport_result(&replacement, failed).await.is_err());
+        assert!(client.connection.read().await.is_none());
+        let epoch = client.epoch.load(std::sync::atomic::Ordering::Acquire);
+        client.invalidate_connection(Some(&replacement)).await;
+        assert_eq!(
+            client.epoch.load(std::sync::atomic::Ordering::Acquire),
+            epoch
+        );
         *client.admission.write().await = Some((expected_worker, expiry));
         client.invalidate().await;
         assert!(client.admission.write().await.is_none());
@@ -1609,6 +1722,11 @@ mod tests {
                 assert!(headers.lines().any(|line| {
                     line.eq_ignore_ascii_case(&format!("authorization: Bearer fixture-{n}"))
                 }));
+                assert!(
+                    headers
+                        .lines()
+                        .any(|line| line.eq_ignore_ascii_case("prefer: wait=2"))
+                );
                 polls.push(serde_json::from_slice::<serde_json::Value>(&body).unwrap());
                 let body = r#"{"status":"waiting","position":3}"#;
                 write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
@@ -1936,6 +2054,10 @@ mod tests {
         assert_eq!(updated.verifier.binary_sha256, base.verifier.binary_sha256);
         assert_eq!(updated.verifier.publisher_key, base.verifier.publisher_key);
         assert_eq!(updated.verifier.minimum_policy_sequence, 24);
+        let restarted: DirectConfig =
+            serde_json::from_slice(&serde_json::to_vec(&updated).unwrap()).unwrap();
+        assert_eq!(restarted.verifier.minimum_policy_sequence, 24);
+        assert_eq!(base.verifier.minimum_policy_sequence, 23);
         assert_eq!(
             updated.account.as_ref().unwrap().origin,
             "https://api.ai.astrea.systems"
@@ -2331,7 +2453,7 @@ mod tests {
                 expiry,
                 vec!["image".into()],
             ),
-            reqwest::Client::new(),
+            Arc::new(reqwest::Client::new()),
         ));
         *client.admission.write().await = Some((expected_worker, expiry));
 

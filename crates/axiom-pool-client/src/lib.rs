@@ -461,6 +461,18 @@ impl PoolClient {
         body: Value,
         cancel: &CancellationToken,
     ) -> Result<Value> {
+        let preference = matches!(route, "image-queue" | "video-queue").then_some("wait=2");
+        self.metadata_with_preference(route, body, cancel, preference)
+            .await
+    }
+
+    async fn metadata_with_preference(
+        &self,
+        route: &str,
+        body: Value,
+        cancel: &CancellationToken,
+        preference: Option<&str>,
+    ) -> Result<Value> {
         let bearer = self.credential.current(cancel).await?;
         let mut request = self
             .http
@@ -469,6 +481,9 @@ impl PoolClient {
             .json(&body);
         if let Some(kind) = &self.client_kind {
             request = request.header("X-Axiom-Client-Kind", kind);
+        }
+        if let Some(preference) = preference {
+            request = request.header("Prefer", preference);
         }
         let response = tokio::select! {
             _ = cancel.cancelled() => anyhow::bail!("cancelled"),
@@ -550,6 +565,7 @@ impl PoolClient {
         pinned: Option<&attestation::VerifiedWorker>,
         cancel: &CancellationToken,
     ) -> Result<PreparedRequest> {
+        input.validate_reasoning()?;
         let operation = input.operation();
         let challenge = axiom_pool_protocol::random_challenge();
         let key = ClientKey::from_signing(&self.key);
@@ -1118,5 +1134,94 @@ mod tests {
         for invalid in ["", "web", "api_key", "DESKTOP"] {
             assert!(make().with_client_kind(invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[tokio::test]
+    async fn metadata_preferences_set_wait_and_release_unclaimed_while_preserving_client_kind() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let expected = [
+                ("/api/v1/pool/image-queue", Some("wait=2")),
+                ("/api/v1/pool/control", Some("release-unclaimed")),
+                ("/api/v1/pool/control", None),
+            ];
+            for (path, prefer) in expected {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+                    .unwrap();
+                let mut req = Vec::new();
+                let mut buf = [0u8; 4096];
+                let headers = loop {
+                    let n = stream.read(&mut buf).unwrap();
+                    assert!(n > 0);
+                    req.extend_from_slice(&buf[..n]);
+                    if let Some(end) = req.windows(4).position(|v| v == b"\r\n\r\n") {
+                        let headers = std::str::from_utf8(&req[..end]).unwrap().to_owned();
+                        let len: usize = headers
+                            .lines()
+                            .find_map(|l| {
+                                l.to_ascii_lowercase()
+                                    .strip_prefix("content-length: ")
+                                    .map(|v| v.parse().unwrap())
+                            })
+                            .unwrap();
+                        if req.len() >= end + 4 + len {
+                            break headers;
+                        }
+                    }
+                };
+                assert!(headers.starts_with(&format!("POST {path} HTTP/1.1\r\n")));
+                assert!(
+                    headers
+                        .lines()
+                        .any(|l| l.eq_ignore_ascii_case("x-axiom-client-kind: desktop"))
+                );
+                let found_prefer = headers.lines().find_map(|l| {
+                    let lower = l.to_ascii_lowercase();
+                    lower.strip_prefix("prefer: ").map(str::to_owned)
+                });
+                assert_eq!(found_prefer.as_deref(), prefer);
+                let body = r#"{"status":"ready"}"#;
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let verifier: attestation::VerifierConfig = serde_json::from_value(json!({
+            "binary": "/not-installed", "binary_sha256": "11".repeat(32),
+            "publisher_key": "22".repeat(32), "minimum_policy_sequence": 1
+        }))
+        .unwrap();
+        let client = PoolClient::construct(
+            origin,
+            &"11".repeat(32),
+            SecretString::new("test-only".into()),
+            verifier,
+            true,
+            None,
+        )
+        .unwrap()
+        .with_client_kind("desktop")
+        .unwrap();
+        let cancel = CancellationToken::new();
+        client
+            .metadata("image-queue", json!({}), &cancel)
+            .await
+            .unwrap();
+        client
+            .metadata_with_preference("control", json!({}), &cancel, Some("release-unclaimed"))
+            .await
+            .unwrap();
+        client
+            .metadata_with_preference("control", json!({}), &cancel, None)
+            .await
+            .unwrap();
+        server.join().unwrap();
     }
 }

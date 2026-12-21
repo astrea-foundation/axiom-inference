@@ -51,6 +51,31 @@ existing GPU/statement/policy limits. No prompt, response, account, request nonc
 or private key enters this cache. This avoids an AMD KDS download storm when
 independent customers connect to the same CPU.
 
+The worker stores signed receipts before attempting delivery. Each controller
+has its own outbox. The retry loop processes up to 32 eligible receipts per
+pass with four concurrent deliveries. A failed or interrupted delivery backs
+off for 15 seconds, doubling up to 240 seconds. Restart clears the in-memory
+delay and retains the committed file. The same signed receipt can reach the
+controller again after a lost acknowledgement, so settlement must remain
+idempotent.
+
+The guest relay streams request bodies to the worker in chunks of at most
+64 KiB. Its exchange limit remains 288 MiB for both ciphertext formats.
+The relay allows 1 KiB for an attestation challenge, 16 KiB for admission
+or maintenance, 64 KiB for control and no body for health checks. Four
+control slots remain separate from the sixteen exchange slots. The worker
+still materializes bounded ciphertext for authenticated processing. When it
+is not admitted or is under maintenance it discards the body before answering,
+so the client receives that `503` instead of a relay failure.
+
+The collector has two FIFO slots shared by public verification and renewal.
+A virtual-time scheduling test models four simultaneous public checks followed
+by a renewal. With each slot occupied for 14.3 seconds (the historical full
+transport setup time below), the public checks finish within 28.6 seconds
+and renewal waits 28.6 seconds and finishes at 42.9 seconds. These fit the
+70-second client timeout and normal 90-second renewal margin in this model.
+Vendor latency and host capacity require separate deployment measurements.
+
 Concurrent admission preparation waits within the bounded control ingress.
 The worker reuses its own successful full appraisal only when that appraisal
 covers the entire newly signed lease. Client lease expiries align to ten-second
@@ -103,6 +128,11 @@ The TLS-pinned liveness probe consumes the complete small response, capped at
 16 KiB after its status line, before closing the connection. This prevents unread
 application data during TLS shutdown from turning a healthy response into a
 false outage. The response deadline and exact bound TLS certificate still apply.
+By default the watchdog resolves `axiom-direct-verify` on its executable path.
+To pin an installation, supply a `verifier` object containing exactly `binary`
+(an absolute executable path) and `binary_sha256` (64 lowercase hex digits).
+The watchdog checks this pin at startup and again for each appraisal.
+
 Each boot gets 20 minutes by default to load its models and start its engines.
 For a larger inventory, set `startup_grace_seconds` in the watchdog's worker
 configuration to cover its measured cold start (up to three hours). A
@@ -134,8 +164,13 @@ the worker tries its ordinary boot-disk cache and the pinned model sources.
 Before staging, manually shutting down, or changing boot artifacts, create
 `maintenance` in the watchdog state directory and confirm the watchdog reports
 maintenance. Remove it only after the intended boot is independently verified.
-A `blocked` sentinel stops power actions after exhausted recovery. Investigate,
-remove that sentinel, and reset the state to `starting` to resume. For planned
+Either the `blocked` sentinel or the persisted blocked phase stops power
+actions. Investigate and restore the instance, stop the watchdog, then run
+the same command with `--recover`. It requires a running instance, fresh
+verified health and no maintenance marker. It resets consecutive failures,
+retains the hourly restart count and clears both blocking records without
+submitting a power action. Retry this command after interruption, then restart
+the watchdog. Leave the state files under watchdog control. For planned
 maintenance of an admitted candidate, use the publisher-approved `boot-stock-next`
 transition below, then one provider Shutdown/Start after customer work drains.
 
@@ -606,7 +641,11 @@ references can come from attachments or generated images in the same
 conversation. References are normalized to bounded PNGs before encryption,
 rechecked in the worker, and counted in signed terminal input-pixel usage.
 The image engine's result is bound to all generation parameters and ordered
-reference bytes. The image LoRA is temporarily disabled for every chat model;
+reference bytes. Each engine generates a fresh 192-bit random namespace and
+appends a checked 64-bit sequence to form each private job ID. Cancellation
+never reuses a number. Across engine restarts uniqueness is probabilistic.
+Both regular uploads and references apply image orientation before resizing
+and remove the source metadata. The image LoRA is temporarily disabled for every chat model;
 generation, editing and regeneration use the base image model.
 Document uploads remain unavailable.
 
@@ -617,10 +656,29 @@ background task checks every 20 seconds and prepares proof and admission for
 Valid foreground cache hits do not wait for the background network request.
 Both proof and admission must still cover the full new request deadline with
 a safety margin; keys, grants and nonces are fresh for every inference.
-Failure discards the cache, explicit Refresh invalidates it, and dropping the
-account provider cancels renewal. Inference is never replayed automatically.
+A failed verification clears the cache. Worker transport errors invalidate
+the matching connection only. Request validation, admission capacity, caller
+cancellation and callback errors leave a usable connection available. After a
+worker is replaced, a cached proof can therefore delay the switch until it no
+longer covers a new request, at most 55 seconds for the normal 180-second chat.
+Explicit Refresh invalidates it and dropping the account provider cancels
+renewal. Inference is never replayed automatically.
 The privacy report retains the proof's original local verification time.
 
+For Direct clients, the installed `minimum_policy_sequence` is the floor for
+each independent verification. A publisher update must preserve or raise that floor. The
+application must save the updated configuration for the new floor to survive
+a restart. An observed policy sequence belongs to the verified proof. When a
+video or quality image outlives its proof, the renewed proof's sequence must
+be at least the previous one. Observations
+alone do not rewrite the installed floor. The separate Pool client also
+raises its in-memory minimum after successful verification and shares that
+value across clones. Constructing a new Pool client initializes the minimum
+from its installed configuration.
+
+The Rust clients and worker accept `medium` and `none` for chat reasoning.
+The latter disables thinking on the medium template. Other modes return
+`unsupported reasoning effort` before the client requests a reservation.
 Thinking remains On for the user's normal chats. Initial verification and
 admission still have startup costs: the transport check took 14.3 seconds to
 prepare, and the first engine request after this boot took 22.2 seconds to
@@ -926,6 +984,14 @@ building. The ordinary local builder remains available with the default
 `--builder-storage bind`.
 
 ## Activate, qualify and recover
+
+Local preparation and upload stage the public source and candidate files.
+A clean stock SSH guest also needs the activation interpreter. After upload,
+run `bash /opt/axiom-src/deploy/direct/prepare.sh activation-runtime` on the
+stock guest as root. This stage provisions Python 3.12.16 and installs the
+hash-locked attestation dependencies in `/opt/axiom/attestation`. An existing
+`dependencies` installation already includes this runtime. Activation checks
+that the interpreter can import the required modules before staging boot links.
 
 After inspecting the locally signed artifacts and completing the loader
 checks, stage the boot links:
