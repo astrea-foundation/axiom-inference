@@ -59,6 +59,15 @@ delay and retains the committed file. The same signed receipt can reach the
 controller again after a lost acknowledgement, so settlement must remain
 idempotent.
 
+The guest relay streams request bodies to the worker in chunks of at most
+64 KiB. Its exchange limit remains 288 MiB for both ciphertext formats.
+The relay allows 1 KiB for an attestation challenge, 16 KiB for admission
+or maintenance, 64 KiB for control and no body for health checks. Four
+control slots remain separate from the sixteen exchange slots. The worker
+still materializes bounded ciphertext for authenticated processing. When it
+is not admitted or is under maintenance it discards the body before answering,
+so the client receives that `503` instead of a relay failure.
+
 The collector has two FIFO slots shared by public verification and renewal.
 A virtual-time scheduling test models four simultaneous public checks followed
 by a renewal. With each slot occupied for 14.3 seconds (the historical full

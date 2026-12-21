@@ -51,6 +51,25 @@ def tls_context(origin, state):
     return context
 
 
+EXCHANGE_LIMIT = 288 * 1024**2
+BODY_LIMITS = {
+    '/v1/exchange': EXCHANGE_LIMIT,
+    '/v1/attestation': 1024,
+    '/v1/admission': 16 * 1024,
+    '/v1/maintenance': 16 * 1024,
+    '/v1/control': 64 * 1024,
+}
+
+
+async def relay_body(request, limit):
+    total = 0
+    async for chunk in request.content.iter_chunked(64 * 1024):
+        total += len(chunk)
+        if total > limit:
+            raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=total)
+        yield chunk
+
+
 async def relay(request):
     # The TLS certificate is itself CPU-bound. Public evidence is fetched
     # before trusting this certificate; inference uses the attested pin.
@@ -59,7 +78,10 @@ async def relay(request):
         raise web.HTTPNotFound()
     if request.method not in ('GET','POST'):
         raise web.HTTPMethodNotAllowed(request.method,['GET','POST'])
-    body = await request.read()
+    limit = BODY_LIMITS.get(request.path, 0)
+    if request.content_length is not None and request.content_length > limit:
+        raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=request.content_length)
+    body = relay_body(request, limit)
     http = request.app['http']
     raw_content_type = request.headers.get('content-type', '').split(';', 1)[0].strip().lower()
     content_type = (
@@ -257,7 +279,7 @@ async def run():
               {key:value for token in tokens.values() for key,value in token.items()})
         await ready(children,'http://127.0.0.1:8005/bootstrap/healthz',180)
         http=httpx.AsyncClient(trust_env=False,follow_redirects=False,timeout=610)
-        app=web.Application(client_max_size=288*1024*1024,middlewares=[bounded_requests])
+        app=web.Application(client_max_size=EXCHANGE_LIMIT,middlewares=[bounded_requests])
         app['http']=http
         app['exchange_slots']=asyncio.Semaphore(16)
         app['control_slots']=asyncio.Semaphore(4)

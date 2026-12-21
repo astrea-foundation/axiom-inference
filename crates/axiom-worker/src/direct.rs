@@ -26,6 +26,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use futures_util::StreamExt;
 use serde_json::json;
 use std::{
     collections::BTreeMap,
@@ -468,15 +469,24 @@ async fn admit(State(state): State<Arc<DirectState>>, body: Bytes) -> Response {
 async fn forward(State(state): State<Arc<DirectState>>, request: Request) -> Response {
     let core = state.core.lock().await.clone();
     let Some(core) = core else {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        return unavailable(request).await;
     };
     if state.maintenance.load(Ordering::Acquire) && request.uri().path() != "/v1/control" {
-        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        return unavailable(request).await;
     }
     crate::runtime::router(core)
         .oneshot(request)
         .await
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
+}
+
+/// The guest relay streams request bodies. Answering while one is still
+/// arriving resets the loopback connection and hides this status behind a relay
+/// failure. Discard the body first. The relay bounds its size and concurrency.
+async fn unavailable(request: Request) -> Response {
+    let mut body = request.into_body().into_data_stream();
+    while let Some(Ok(_)) = body.next().await {}
+    StatusCode::SERVICE_UNAVAILABLE.into_response()
 }
 
 fn is_live(core: Option<&crate::runtime::Core>) -> bool {
@@ -827,6 +837,45 @@ mod tests {
         assert!(is_live(None));
         assert!(should_register_controller(false, None, 0));
         assert!(!should_register_controller(true, None, 0));
+    }
+
+    #[tokio::test]
+    async fn unavailable_worker_reads_the_streamed_body_before_answering() {
+        let crypto = Identity::from_bytes(&[9; 32]).unwrap();
+        let signing = ed25519_dalek::SigningKey::from_bytes(&[11; 32]);
+        let cfg = account_config(json!([]));
+        let identity = WorkerIdentity {
+            worker_id: cfg.worker_id.clone(),
+            boot_id: "44".repeat(32),
+            encryption_key: crypto.public_key.clone(),
+            identity_key: hex::encode(signing.verifying_key().as_bytes()),
+            model_manifest: "55".repeat(32),
+            logical_origin: cfg.public_origin.clone(),
+            evidence_profile: "axiom-snp-nvidia-v1".into(),
+            deployment_digest: cfg.deployment_digest.clone(),
+        };
+        let state = Arc::new(DirectState {
+            collector: Collector::new(identity, signing.clone(), cfg.clone()),
+            crypto: Mutex::new(Some(crypto)),
+            signing,
+            cfg,
+            core: Mutex::new(None),
+            admission_lock: Mutex::new(()),
+            own_evidence_until: AtomicU64::new(0),
+            maintenance: AtomicBool::new(false),
+        });
+        let sent = Arc::new(AtomicU64::new(0));
+        let count = sent.clone();
+        let body = futures_util::stream::iter(0..32).map(move |_| {
+            count.fetch_add(1, Ordering::SeqCst);
+            Ok::<_, std::convert::Infallible>(Bytes::from_static(&[0; 1024]))
+        });
+        let request = Request::post("/v1/exchange")
+            .body(axum::body::Body::from_stream(body))
+            .unwrap();
+        let response = forward(State(state), request).await;
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(sent.load(Ordering::SeqCst), 32);
     }
 
     #[test]
