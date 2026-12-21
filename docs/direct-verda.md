@@ -59,6 +59,14 @@ delay and retains the committed file. The same signed receipt can reach the
 controller again after a lost acknowledgement, so settlement must remain
 idempotent.
 
+The collector has two FIFO slots shared by public verification and renewal.
+A virtual-time scheduling test models four simultaneous public checks followed
+by a renewal. With each slot occupied for 14.3 seconds (the historical full
+transport setup time below), the public checks finish within 28.6 seconds
+and renewal waits 28.6 seconds and finishes at 42.9 seconds. These fit the
+70-second client timeout and normal 90-second renewal margin in this model.
+Vendor latency and host capacity require separate deployment measurements.
+
 Concurrent admission preparation waits within the bounded control ingress.
 The worker reuses its own successful full appraisal only when that appraisal
 covers the entire newly signed lease. Client lease expiries align to ten-second
