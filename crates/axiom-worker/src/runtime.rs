@@ -107,6 +107,10 @@ impl Controller {
 /// How long a boot with no usable controller stays live while it registers
 /// again. Afterwards the guest restarts it, as it would a failed engine.
 const RECOVERY_WINDOW: Duration = Duration::from_secs(10 * 60);
+/// How long a media engine may take to confirm that a job ended after its
+/// deadline. A cancelled render stops at its next step and then cleans up. The
+/// controller also waits this long before it gives the attempt's slot away.
+const MEDIA_STOP_WAIT: Duration = Duration::from_secs(60);
 /// Pauses between repeated reports of an attempt that ended without a bill.
 /// The controller releases the attempt by itself soon after its deadline.
 const REPORT_RETRIES: [Duration; 5] = [
@@ -810,6 +814,8 @@ impl Core {
         let mut authorization_lost = false;
         let mut chat_cancelled = false;
         let mut chat_request_error = false;
+        let mut media_expired = false;
+        let mut error_sent = false;
         let detach_now = |detached: &mut bool| {
             *detached = true;
             if chat_job {
@@ -828,6 +834,8 @@ impl Core {
                         if chat_job {
                             chat_request_error = true;
                             engine_cancel.cancel();
+                        } else {
+                            media_expired = true;
                         }
                         anyhow::bail!("deadline");
                     },
@@ -966,7 +974,7 @@ impl Core {
                                     }
                                     use base64::{Engine as _,engine::general_purpose::STANDARD};
                                     for (index,chunk) in bytes.chunks(chunk_size).enumerate() {
-                                        if detached { break; }
+                                        if detached || Instant::now() >= deadline_at { break; }
                                         let chunk=ImageChunk{artifact_id:id.clone(),index:index as u64,bytes_base64:STANDARD.encode(chunk)};
                                         if !detached && !send(&mut run.reply,&mut transcript,&mut prefix,&sink,chunk_kind,serde_json::to_value(chunk)?).await? {
                                             detach_now(&mut detached);
@@ -981,9 +989,7 @@ impl Core {
                         let result=result?;
                         match &result {
                             Ok(_) => {}
-                            Err(err) if err.is::<crate::engine::DrainedRenderError>() => {
-                                engine_done=true;
-                            }
+                            Err(err) if confirms_idle_engine(err) => engine_done=true,
                             Err(err) if chat_job && err.is::<crate::engine::ChatCancelled>() => {
                                 chat_cancelled=true;
                             }
@@ -1017,8 +1023,31 @@ impl Core {
             chat_request_error = true;
             engine_cancel.cancel();
         }
-        drop(receiver);
         drop(status);
+        if media_expired && !engine_joined {
+            // The client need not wait for the engine to stop.
+            error_sent = true;
+            let notice = send(
+                &mut run.reply,
+                &mut transcript,
+                &mut prefix,
+                &sink,
+                "error",
+                json!({"code":"WORKER_EXECUTION_INCOMPLETE"}),
+            );
+            let (_, ended) = tokio::join!(
+                notice,
+                tokio::time::timeout(
+                    MEDIA_STOP_WAIT,
+                    confirm_media_end(&mut task, &mut receiver, &engine_cancel),
+                )
+            );
+            if let Ok(confirmed) = ended {
+                engine_joined = true;
+                engine_done = confirmed;
+            }
+        }
+        drop(receiver);
         if chat_job && !engine_joined && (chat_request_error || detached) {
             engine_cancel.cancel();
             match tokio::time::timeout(Duration::from_secs(5), &mut task).await {
@@ -1150,19 +1179,48 @@ impl Core {
                 self.clone()
                     .report_failed(index, run.epoch, run.grant.clone(), status)
                     .await;
-                let _ = send(
-                    &mut run.reply,
-                    &mut transcript,
-                    &mut prefix,
-                    &sink,
-                    "error",
-                    json!({"code":"WORKER_EXECUTION_INCOMPLETE"}),
-                )
-                .await;
+                if !error_sent {
+                    let _ = send(
+                        &mut run.reply,
+                        &mut transcript,
+                        &mut prefix,
+                        &sink,
+                        "error",
+                        json!({"code":"WORKER_EXECUTION_INCOMPLETE"}),
+                    )
+                    .await;
+                }
             }
         }
         self.active.lock().await.remove(&active_key);
         Ok(())
+    }
+}
+/// Whether a failed media job is known to have left its engine idle.
+fn confirms_idle_engine(error: &anyhow::Error) -> bool {
+    error.is::<crate::engine::DrainedRenderError>() || error.is::<crate::engine::EngineRefused>()
+}
+/// Wait until a media engine has ended a job that passed its deadline, and
+/// return whether it is known to be idle. A job that finished in time only
+/// needs to be joined. The engine may still report progress, so keep reading.
+async fn confirm_media_end(
+    task: &mut tokio::task::JoinHandle<Result<Completed>>,
+    events: &mut mpsc::Receiver<Event>,
+    cancel: &CancellationToken,
+) -> bool {
+    if !task.is_finished() {
+        cancel.cancel();
+    }
+    let mut open = true;
+    loop {
+        tokio::select! {
+            result = &mut *task => return match result {
+                Ok(Ok(_)) => true,
+                Ok(Err(error)) => confirms_idle_engine(&error),
+                Err(_) => false,
+            },
+            event = events.recv(), if open => open = event.is_some(),
+        }
     }
 }
 /// The moment a Unix time in whole seconds is reached, or now if it has passed.
@@ -1214,12 +1272,21 @@ pub fn router(core: Arc<Core>) -> Router {
         .layer(tower::limit::ConcurrencyLimitLayer::new(64))
         .with_state(core)
 }
-async fn health(State(core): State<Arc<Core>>) -> StatusCode {
-    if core.ready_for(0) && core.live() {
+async fn health(State(core): State<Arc<Core>>) -> Response {
+    health_report(core.ready_for(0) && core.live(), Some(&core))
+}
+/// The status code answers the check itself. The body names the lanes that stay
+/// closed until the next boot, which the status alone does not show.
+pub(crate) fn health_report(healthy: bool, core: Option<&Core>) -> Response {
+    let status = if healthy {
         StatusCode::OK
     } else {
         StatusCode::SERVICE_UNAVAILABLE
-    }
+    };
+    let closed = core
+        .map(|core| core.capacity.closed_lanes())
+        .unwrap_or_default();
+    (status, axum::Json(json!({"closed_lanes": closed}))).into_response()
 }
 async fn exchange(
     State(core): State<Arc<Core>>,

@@ -1,6 +1,7 @@
 import asyncio
 import base64
 from contextlib import nullcontext
+import hashlib
 from io import BytesIO
 import json
 import sys
@@ -335,3 +336,65 @@ async def test_lost_reader_does_not_cancel_or_release_a_render():
                 await asyncio.sleep(0.01)
         assert service.healthy and service.stats.totals["completed"] == 1
         assert service.stats.totals["cancelled"] == 0
+
+
+def _render_job(media):
+    job = {"prompt": "A blue teapot", "seed": 42, "references": []}
+    if media == "image":
+        job |= {"width": 1024, "height": 1024}
+    else:
+        job |= {"references": ["aGVsbG8="], "opening_reference_index": None, "preset": PRESET}
+    raw = json.dumps(job, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    return job | {"job_id": "11" * 32, "request_sha256": hashlib.sha256(raw).hexdigest()}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("media", ["image", "video"])
+async def test_a_job_refused_before_rendering_is_named_and_leaves_the_engine_free(media):
+    from axiom_direct import comfy_engine, comfy_video_engine
+
+    token = "a" * 64
+    auth = {"Authorization": f"Bearer {token}"}
+    rendered = []
+
+    class Recipe:
+        preset = PRESET
+
+        def generate(self, value, report):
+            rendered.append(value["prompt"])
+            return b"private output"
+
+        def cleanup(self):
+            pass
+
+    job = _render_job(media)
+    validate = (comfy_engine if media == "image" else comfy_video_engine).engine_input
+    owner = {name: job[name] for name in ("job_id", "request_sha256")}
+    service = EngineService(Recipe(), token, validate=validate, media=media)
+    async with TestClient(TestServer(service.application())) as client:
+        async def post(**body):
+            return await client.post("/axiom/v1/generate", headers=auth, **body)
+
+        for prompt in [" \n\t", "\x1c", "a" * 8193, "\u00e9" * 4097]:
+            refused = await post(json=job | {"prompt": prompt})
+            assert refused.status == 400
+            assert await refused.json() == owner | {"kind": "refused"}
+            assert not service.active and service.healthy
+
+        # Anything else is not proof that this job never started.
+        for other in [
+            await post(data=b"{"),
+            await post(json=[]),
+            await post(json=job | {"job_id": "not-a-job"}),
+        ]:
+            assert other.status == 400
+            assert "refused" not in await other.text()
+        assert (await client.post("/axiom/v1/generate", json=job)).status == 403
+        service.active = True
+        busy = await post(json=job)
+        assert busy.status == 503 and "refused" not in await busy.text()
+        service.active = False
+
+        assert not rendered
+        rows = [json.loads(row) for row in (await (await post(json=job)).read()).splitlines()]
+        assert rows[-1]["kind"] == "result" and rendered == [job["prompt"]]

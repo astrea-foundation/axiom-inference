@@ -75,6 +75,32 @@ providers/direct/.venv/bin/python scripts/direct_deploy.py sign-client-config \
 
 Clients verify the signature under their installed `publisher_key`, enforce monotonic `sequence` rollback protection, refuse any change to `account.origin`, `account.issuer_key`, or verifier roots, refuse lowering `minimum_policy_sequence`, and still run full SNP/NVIDIA hardware attestation via `axiom-direct-verify` before sending any request.
 
+## When a lane stays open
+
+Image and video each have one lane. The worker gives a lane to the next job
+only when it knows that the previous one is over. A job that ends without a
+result leaves its lane open in these cases:
+
+- The engine refused it before rendering. It answers `400` with
+  `{"kind":"refused"}`, the job ID and the request digest. The worker accepts
+  this only for the exact job that it sent. Any other error status, and a
+  refusal without those fields, proves nothing about the engine.
+- It finished, but its result was not delivered before the deadline.
+- It was still rendering at the deadline. The worker cancels it, tells the
+  client that it ended and waits up to 60 seconds for the engine to confirm
+  the end. Until then the lane stays occupied.
+
+These jobs are reported as failed and are not charged. Without a confirmation
+the outcome is unknown: the lane closes until the next boot and the other lane
+keeps working. A worker without separate media engines stops completely, as
+before. `GET /livez` lists such lanes as `{"closed_lanes":["image"]}`. Its
+status code still says only whether the boot as a whole is alive, so monitor
+the list as well.
+
+Image and video prompts must contain text and use at most 8,192 bytes. The
+client checks this before it reserves anything, the worker checks it before it
+claims the attempt, and the engine applies the same rule.
+
 ## Private controls and measurements
 
 The loopback HTTP service exposes two routes using the same worker-epoch bearer
@@ -86,8 +112,8 @@ token as generation. Neither route is part of the public worker API.
   finishes the original stream with a bound drained error. The Rust worker
   waits for that stream. Cleanup failure or an uncertain terminal state keeps
   the existing isolation and quarantine rules. A disconnect by itself does
-  not signal the engine. An authenticated controller cancellation or session
-  revocation does.
+  not signal the engine. An authenticated controller cancellation, a session
+  revocation or the job's signed deadline does.
 - `GET /axiom/v1/metrics` returns process totals for completed, cancelled and
   failed renders, placement decisions, encoder unloads, positive-only calls,
   GPU allocation and reservation high-water marks in MiB, and elapsed times

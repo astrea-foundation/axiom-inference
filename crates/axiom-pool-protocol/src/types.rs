@@ -257,6 +257,28 @@ fn is_false(value: &bool) -> bool {
 }
 pub const REASONING_EFFORTS: &[&str] = &["medium", "none"];
 
+/// The render engines accept at most this many bytes of image or video prompt.
+pub const MAX_MEDIA_PROMPT_BYTES: usize = 8192;
+
+/// An image or video prompt that no render engine accepts.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InvalidMediaPrompt {
+    Blank,
+    TooLong,
+}
+impl std::fmt::Display for InvalidMediaPrompt {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Blank => f.write_str("Describe the image or video you want in the prompt."),
+            Self::TooLong => write!(
+                f,
+                "The prompt is too long. Image and video prompts can use up to {MAX_MEDIA_PROMPT_BYTES} bytes."
+            ),
+        }
+    }
+}
+impl std::error::Error for InvalidMediaPrompt {}
+
 impl Input {
     pub fn validate_reasoning(&self) -> Result<()> {
         if let Self::Chat {
@@ -271,6 +293,25 @@ impl Input {
         Ok(())
     }
 
+    /// Check an image or video prompt. Callers can do this before they queue or
+    /// reserve anything; [`Self::validate`] repeats it.
+    pub fn validate_media_prompt(&self) -> std::result::Result<(), InvalidMediaPrompt> {
+        let (Self::Image { prompt, .. } | Self::Video { prompt, .. }) = self else {
+            return Ok(());
+        };
+        // The engines trim like Python, which also treats these separators as blank.
+        if prompt
+            .chars()
+            .all(|c| c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c))
+        {
+            Err(InvalidMediaPrompt::Blank)
+        } else if prompt.len() > MAX_MEDIA_PROMPT_BYTES {
+            Err(InvalidMediaPrompt::TooLong)
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn operation(&self) -> Operation {
         match self {
             Self::Chat { .. } => Operation::Chat,
@@ -279,9 +320,9 @@ impl Input {
         }
     }
     pub fn validate(&self, binding: &Binding) -> Result<()> {
+        self.validate_media_prompt()?;
         match self {
             Self::Video {
-                prompt,
                 references,
                 opening_reference_index,
                 preset,
@@ -290,8 +331,6 @@ impl Input {
                 ensure!(
                     binding.operation == Operation::Video
                         && binding.limits.video == Some(preset.spec())
-                        && !prompt.trim().is_empty()
-                        && prompt.len() <= 8192
                         && (1..=2).contains(&references.len())
                         && opening_reference_index
                             .is_none_or(|index| (index as usize) < references.len()),
@@ -364,7 +403,6 @@ impl Input {
                 );
             }
             Self::Image {
-                prompt,
                 references,
                 width,
                 height,
@@ -374,8 +412,6 @@ impl Input {
                 ensure!(
                     binding.operation == Operation::Image
                         && references.len() <= crate::vision::MAX_REFERENCES
-                        && !prompt.is_empty()
-                        && prompt.len() <= 64 * 1024
                         && *width >= 256
                         && *height >= 256
                         && width.is_multiple_of(32)

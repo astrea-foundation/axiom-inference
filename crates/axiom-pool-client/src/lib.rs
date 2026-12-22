@@ -566,6 +566,7 @@ impl PoolClient {
         cancel: &CancellationToken,
     ) -> Result<PreparedRequest> {
         input.validate_reasoning()?;
+        input.validate_media_prompt()?;
         let operation = input.operation();
         let challenge = axiom_pool_protocol::random_challenge();
         let key = ClientKey::from_signing(&self.key);
@@ -1223,5 +1224,72 @@ mod tests {
             .await
             .unwrap();
         server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_unusable_media_prompt_is_explained_before_anything_is_reserved() {
+        use axiom_pool_protocol::types::InvalidMediaPrompt;
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let verifier: attestation::VerifierConfig = serde_json::from_value(json!({
+            "binary": "/not-installed", "binary_sha256": "11".repeat(32),
+            "publisher_key": "22".repeat(32), "minimum_policy_sequence": 1
+        }))
+        .unwrap();
+        let client = PoolClient::construct(
+            origin,
+            &"11".repeat(32),
+            SecretString::new("test-only".into()),
+            verifier,
+            true,
+            None,
+        )
+        .unwrap();
+        let limits = Limits {
+            context_tokens: 8192,
+            output_tokens: 1,
+            input_bytes: 1024 * 1024,
+            output_bytes: 64 * 1024 * 1024,
+            image_pixels: 1024 * 1024,
+            image_steps: 8,
+            input_image_pixels: 0,
+            video: None,
+            deadline: now() + 120,
+        };
+        for (prompt, expected) in [
+            (" \n".to_owned(), InvalidMediaPrompt::Blank),
+            ("a".repeat(8193), InvalidMediaPrompt::TooLong),
+        ] {
+            let input = Input::Image {
+                prompt,
+                references: vec![],
+                uncensored: false,
+                width: 1024,
+                height: 1024,
+                steps: 8,
+                seed: 1,
+            };
+            let model = "33".repeat(32);
+            let cancel = CancellationToken::new();
+            // A client that contacts the service would wait here for a reply.
+            let result = tokio::time::timeout(
+                std::time::Duration::from_secs(5),
+                client.prepare(&model, input, limits.clone(), None, &cancel),
+            )
+            .await
+            .expect("the prompt must be refused locally");
+            let error = result.err().unwrap();
+            assert_eq!(
+                error.downcast_ref::<InvalidMediaPrompt>(),
+                Some(&expected),
+                "{error:#}"
+            );
+        }
+        // The account service was never contacted.
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
     }
 }

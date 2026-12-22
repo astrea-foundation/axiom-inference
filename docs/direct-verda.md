@@ -564,7 +564,8 @@ The worker keeps these results apart:
   running work drains without authenticating success. Other controllers stay
   available.
 - A local accounting failure quarantines that controller until the next boot.
-- Engine failures and shutdown quarantine the whole boot.
+- Engine failures and shutdown quarantine the whole boot. With separate media
+  engines an unknown outcome closes only [that lane](media-worker.md#when-a-lane-stays-open).
 
 A suspended controller recovers only through a new registration that the worker
 starts after the denial, with a fresh challenge and complete evidence. A lease

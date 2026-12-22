@@ -514,13 +514,12 @@ fn should_register_controller(
     !maintenance && core.is_none_or(|core| core.registrable(index))
 }
 
-async fn liveness(State(state): State<Arc<DirectState>>) -> StatusCode {
+async fn liveness(State(state): State<Arc<DirectState>>) -> Response {
     let core = state.core.lock().await;
-    if is_live(core.as_deref(), state.cfg.account_controller) {
-        StatusCode::OK
-    } else {
-        StatusCode::SERVICE_UNAVAILABLE
-    }
+    crate::runtime::health_report(
+        is_live(core.as_deref(), state.cfg.account_controller),
+        core.as_deref(),
+    )
 }
 
 fn renewal_sleep(result: &Result<()>, expires_at: u64, now: u64) -> std::time::Duration {
