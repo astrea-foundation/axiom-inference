@@ -63,10 +63,30 @@ The guest relay streams request bodies to the worker in chunks of at most
 64 KiB. Its exchange limit remains 288 MiB for both ciphertext formats.
 The relay allows 1 KiB for an attestation challenge, 16 KiB for admission
 or maintenance, 64 KiB for control and no body for health checks. Four
-control slots remain separate from the sixteen exchange slots. The worker
-still materializes bounded ciphertext for authenticated processing. When it
-is not admitted or is under maintenance it discards the body before answering,
-so the client receives that `503` instead of a relay failure.
+control slots and four slots for health checks remain separate from the
+sixteen exchange slots. An exchange owns its slot from start to end. The other
+routes take a slot only while the worker answers them: the relay first reads
+the complete request and later delivers the buffered answer without a slot, so
+slow connections cannot keep others from evidence, admission or health checks.
+
+Every wait on a client has a limit:
+
+| Wait | Limit | Result |
+| --- | --- | --- |
+| complete request headers, or an idle connection | 120 seconds | closed |
+| body of the control routes | 15 seconds in total | `408` |
+| next part of an exchange upload | 30 seconds | `408` |
+| complete exchange upload | 150 seconds | `403` |
+| client that takes no response data | 60 seconds | closed |
+
+An upload may be slow while it keeps moving. A request proof is valid for at
+most 120 seconds, so an upload that reaches the total limit could not be
+accepted. It gets the same `403` as one that the worker refuses for an expired
+proof.
+
+The worker still materializes bounded ciphertext for authenticated processing.
+When it is not admitted or is under maintenance it discards the body before
+answering, so the client receives that `503` instead of a relay failure.
 
 The collector has two FIFO slots shared by public verification and renewal.
 A virtual-time scheduling test models four simultaneous public checks followed

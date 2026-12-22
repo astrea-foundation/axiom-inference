@@ -87,7 +87,7 @@ async def test_relay_forwards_binary_content_type_only_for_exchange():
         return httpx.Response(200, content=b"ok", headers={"content-type": "application/octet-stream"})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        app = {"http": http}
+        app = {"http": http, "control_slots": asyncio.Semaphore(4)}
 
         class Payload:
             async def iter_chunked(self, size):
@@ -152,6 +152,7 @@ async def test_maximum_relay_bodies_stream_concurrently_with_control_capacity():
         async def iter_chunked(self,size):
             if app['exchange_slots'].locked(): blocked.set()
             while self.length:
+                await asyncio.sleep(0)  # A socket returns to the event loop between reads.
                 size=min(size,self.length)
                 self.length-=size
                 yield bytes(size)
