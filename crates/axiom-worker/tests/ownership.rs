@@ -41,7 +41,7 @@ struct Ledger {
 impl Admission for Ledger {
     async fn claim(&self, g: &Grant, _: &str, _: &str, _: &str) -> Result<()> {
         if self.refuse_claim.load(Ordering::SeqCst) {
-            return Err(axiom_worker::admission::ClaimRefused.into());
+            return Err(axiom_worker::admission::AttemptRefused.into());
         }
         ensure!(
             self.claims
@@ -2026,7 +2026,7 @@ async fn queued_request_survives_transient_controller_status_errors_and_honors_c
         async fn cancelled(&self, _: &Grant) -> Result<bool> {
             self.polls.fetch_add(1, Ordering::SeqCst);
             if self.fail_poll.load(Ordering::SeqCst) {
-                return Err(axiom_worker::admission::ControllerPollUnavailable.into());
+                return Err(axiom_worker::admission::ControllerUnavailable.into());
             }
             Ok(self.cancel_poll.load(Ordering::SeqCst))
         }
@@ -2082,7 +2082,7 @@ async fn queued_request_survives_transient_controller_status_errors_and_honors_c
         .unwrap();
     engine.started.notified().await;
 
-    // Queued job waits >2.1s so queue_status_task fires and hits ControllerPollUnavailable, yet completes cleanly.
+    // Queued job waits >2.1s so queue_status_task fires and hits ControllerUnavailable, yet completes cleanly.
     let gb = f.grant("acct-queued", axiom_worker::now());
     let (rb, ctx_b, bind_b) = f.request(&gb, "queued", axiom_worker::now());
     let digest_b = rb.digest().unwrap();

@@ -8,30 +8,67 @@ use axiom_pool_protocol::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-/// The controller definitively fenced an unclaimed request. GPU execution
-/// never began; this is a customer cancellation, not an uncertain claim.
+/// The controller refused this one attempt, for example because its customer
+/// cancelled it. The worker's own authority was accepted and is unaffected.
 #[derive(Debug)]
-pub struct ClaimRefused;
-
-/// Transport/5xx/429 failure during an observational poll. The local signed
-/// lease still bounds execution; this does not establish cancellation or denial.
-#[derive(Debug)]
-pub struct ControllerPollUnavailable;
-impl std::fmt::Display for ControllerPollUnavailable {
+pub struct AttemptRefused;
+impl std::fmt::Display for AttemptRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("controller status temporarily unavailable")
+        f.write_str("controller refused this attempt")
     }
 }
-impl std::error::Error for ControllerPollUnavailable {}
+impl std::error::Error for AttemptRefused {}
 
-impl std::fmt::Display for ClaimRefused {
+/// The controller did not answer: a transport failure, 5xx or 429. This
+/// establishes neither approval nor denial. The local signed lease and the
+/// job's deadline still bound execution.
+#[derive(Debug)]
+pub struct ControllerUnavailable;
+impl std::fmt::Display for ControllerUnavailable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("request cancelled before execution claim")
+        f.write_str("controller temporarily unavailable")
     }
 }
-impl std::error::Error for ClaimRefused {}
+impl std::error::Error for ControllerUnavailable {}
+
+/// How watching one attempt at its controller ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum AttemptEnd {
+    /// The controller cancelled or refused this attempt.
+    Cancelled,
+    /// The attempt reached its own deadline. The controller denied nothing.
+    Expired,
+    /// The controller no longer accepts this worker, or its answer is invalid.
+    AuthorityLost,
+}
+
+/// Poll the controller until the attempt ends. An unanswered poll is not an
+/// answer, including one that the deadline interrupts.
+pub(crate) async fn watch_attempt(
+    admission: Arc<dyn Admission>,
+    grant: Grant,
+    deadline: tokio::time::Instant,
+) -> AttemptEnd {
+    use tokio::time::{Instant, sleep_until, timeout_at};
+    loop {
+        let poll = Instant::now() + Duration::from_secs(5);
+        match timeout_at(poll.min(deadline), admission.cancelled(&grant)).await {
+            Ok(Ok(true)) => return AttemptEnd::Cancelled,
+            Ok(Err(error)) if !error.is::<ControllerUnavailable>() => {
+                return AttemptEnd::AuthorityLost;
+            }
+            _ => {}
+        }
+        if Instant::now() >= deadline {
+            return AttemptEnd::Expired;
+        }
+        sleep_until((Instant::now() + Duration::from_secs(2)).min(deadline)).await;
+    }
+}
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
+/// Errors are typed. [`AttemptRefused`] and [`ControllerUnavailable`] leave the
+/// controller usable. Any other error means it denied this worker.
 #[async_trait]
 pub trait Admission: Send + Sync {
     fn accepting(&self) -> bool {
@@ -114,26 +151,32 @@ impl HttpAdmission {
             .json(&doc)
             .send()
             .await
+            .map_err(|_| ControllerUnavailable)?;
+        let status = response.status();
+        if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+            return Err(ControllerUnavailable.into());
+        }
+        if operation == "claim" && status == reqwest::StatusCode::PAYMENT_REQUIRED {
+            // The account cannot pay. The claim was not committed.
+            return Err(AttemptRefused.into());
+        }
+        if status == reqwest::StatusCode::CONFLICT {
+            let body = crate::engine::bounded_json(response, 4096).await;
+            if body.is_ok_and(|value| value["detail"]["code"] == "attempt_refused") {
+                return Err(AttemptRefused.into());
+            }
+            anyhow::bail!("controller denied this worker");
+        }
+        crate::engine::bounded_json(response.error_for_status()?, 64 * 1024)
+            .await
             .map_err(|error| {
-                if operation == "status" {
-                    anyhow::Error::new(ControllerPollUnavailable)
+                // The headers arrived but the answer did not.
+                if error.is::<reqwest::Error>() {
+                    ControllerUnavailable.into()
                 } else {
-                    error.into()
+                    error
                 }
-            })?;
-        if operation == "claim" && response.status() == reqwest::StatusCode::PAYMENT_REQUIRED {
-            // Account balance/credit refusal before claim commit is a definitive
-            // per-request refusal, never an uncertain controller failure.
-            return Err(ClaimRefused.into());
-        }
-        if operation == "status"
-            && (response.status().is_server_error()
-                || response.status() == reqwest::StatusCode::TOO_MANY_REQUESTS)
-        {
-            return Err(ControllerPollUnavailable.into());
-        }
-        let response = response.error_for_status()?;
-        crate::engine::bounded_json(response, 64 * 1024).await
+            })
     }
 }
 #[async_trait]
@@ -151,7 +194,7 @@ impl Admission for HttpAdmission {
         self.outbox.ensure_capacity()?;
         let value=self.call("claim",json!({"binding":grant.binding,"proof_jti":proof_jti,"request_wire_sha256":wire_hash,"job_id":job_id})).await?;
         if value["claimed"] == false && value["cancelled"] == true {
-            return Err(ClaimRefused.into());
+            return Err(AttemptRefused.into());
         }
         ensure!(value["claimed"] == true, "claim rejected");
         Ok(())
@@ -169,23 +212,29 @@ impl Admission for HttpAdmission {
         Ok(())
     }
     async fn failed(&self, grant: &Grant, status: &str) -> Result<()> {
-        self.call("failed", json!({"binding":grant.binding,"status":status}))
-            .await?;
-        Ok(())
+        let reported = self
+            .call("failed", json!({"binding":grant.binding,"status":status}))
+            .await;
+        match reported {
+            // The controller has nothing left to release for this attempt.
+            Err(error) if error.is::<AttemptRefused>() => Ok(()),
+            other => other.map(|_| ()),
+        }
     }
     async fn cancelled(&self, grant: &Grant) -> Result<bool> {
-        let value = self
-            .call("status", json!({"binding":grant.binding}))
-            .await?;
+        let value = match self.call("status", json!({"binding":grant.binding})).await {
+            Err(error) if error.is::<AttemptRefused>() => return Ok(true),
+            other => other?,
+        };
         ensure!(
             value["admission_expires_at"]
                 .as_u64()
                 .is_some_and(|v| v > crate::now()),
             "worker admission expired"
         );
-        Ok(value["cancelled"]
+        value["cancelled"]
             .as_bool()
-            .ok_or_else(|| anyhow::anyhow!("invalid status"))?)
+            .ok_or_else(|| anyhow::anyhow!("invalid status"))
     }
 }
 fn base64_payload(doc: &SignedDocument) -> Result<Vec<u8>> {

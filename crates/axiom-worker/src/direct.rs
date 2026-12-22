@@ -198,11 +198,15 @@ fn sync_preverified_evidence(
     own_evidence_until.load(Ordering::Acquire) < cert_expires_at
 }
 
+/// `registered_at` is the controller's epoch from before this worker started
+/// its own registration. A lease from anywhere else has none, and can only
+/// extend an open controller.
 async fn activate(
     state: &DirectState,
     controller: usize,
     certificate: SignedDocument,
     preverified_until: Option<u64>,
+    registered_at: Option<u64>,
 ) -> Result<()> {
     // The public relay bounds waiting control requests. Coalesce leases
     // for the same already verified boot instead of rejecting concurrent
@@ -261,7 +265,10 @@ async fn activate(
     }
     let mut current = state.core.lock().await;
     if let Some(core) = current.as_ref() {
-        core.renew_controller(controller, &certificate)?;
+        match registered_at {
+            Some(epoch) => core.register_controller(controller, &certificate, epoch)?,
+            None => core.renew_controller(controller, &certificate)?,
+        }
     } else {
         // Only the primary controller's verified lease commits this boot.
         ensure!(
@@ -457,7 +464,7 @@ async fn admit(State(state): State<Arc<DirectState>>, body: Bytes) -> Response {
     let result = async {
         let certificate: SignedDocument = strict::decode(&body)?;
         // Operator leases are always issued by the primary controller.
-        activate(&state, 0, certificate, None).await
+        activate(&state, 0, certificate, None, None).await
     }
     .await;
     match result {
@@ -489,11 +496,14 @@ async fn unavailable(request: Request) -> Response {
     StatusCode::SERVICE_UNAVAILABLE.into_response()
 }
 
-fn is_live(core: Option<&crate::runtime::Core>) -> bool {
+fn is_live(core: Option<&crate::runtime::Core>, registers: bool) -> bool {
     // An idle boot may have no admission lease. Only quarantine (boot-wide or
-    // every configured controller) or a broken local ledger makes it dead;
-    // overload and lease expiry are readiness.
-    core.is_none_or(crate::runtime::Core::accepting)
+    // every configured controller), a suspension that registration has not
+    // resolved in time, or a broken local ledger makes it dead. Overload and
+    // lease expiry are readiness. A suspended boot must stay live meanwhile,
+    // because its controller checks liveness before it registers it again. A
+    // boot leased by its operator never registers, so it cannot recover.
+    core.is_none_or(|core| core.accepting() || (registers && core.serviceable()))
 }
 
 fn should_register_controller(
@@ -501,12 +511,12 @@ fn should_register_controller(
     core: Option<&crate::runtime::Core>,
     index: usize,
 ) -> bool {
-    !maintenance && core.is_none_or(|core| core.accepting_for(index))
+    !maintenance && core.is_none_or(|core| core.registrable(index))
 }
 
 async fn liveness(State(state): State<Arc<DirectState>>) -> StatusCode {
     let core = state.core.lock().await;
-    if is_live(core.as_deref()) {
+    if is_live(core.as_deref(), state.cfg.account_controller) {
         StatusCode::OK
     } else {
         StatusCode::SERVICE_UNAVAILABLE
@@ -524,6 +534,24 @@ fn renewal_sleep(result: &Result<()>, expires_at: u64, now: u64) -> std::time::D
     } else {
         std::time::Duration::from_secs(20)
     }
+}
+
+/// Wait for the next registration. A suspended controller registers again
+/// early, but never sooner than after a failed attempt.
+async fn wait_to_register(
+    core: Option<Arc<crate::runtime::Core>>,
+    index: usize,
+    pause: std::time::Duration,
+) {
+    let least = pause.min(std::time::Duration::from_secs(20));
+    tokio::time::sleep(least).await;
+    let suspended = async {
+        match &core {
+            Some(core) => core.controller_suspended(index).await,
+            None => std::future::pending().await,
+        }
+    };
+    let _ = tokio::time::timeout(pause - least, suspended).await;
 }
 
 pub async fn run(cfg: Config) -> Result<()> {
@@ -609,7 +637,7 @@ pub async fn run(cfg: Config) -> Result<()> {
             let http = http.clone();
             tokio::spawn(async move {
                 loop {
-                    let (wait_primary, register) = {
+                    let (wait_primary, register, epoch) = {
                         let core = registration_state.core.lock().await;
                         (
                             index > 0 && core.is_none(),
@@ -618,6 +646,7 @@ pub async fn run(cfg: Config) -> Result<()> {
                                 core.as_deref(),
                                 index,
                             ),
+                            core.as_ref().map_or(0, |core| core.controller_epoch(index)),
                         )
                     };
                     if !register {
@@ -633,7 +662,14 @@ pub async fn run(cfg: Config) -> Result<()> {
                             .collector
                             .register_with_verified(&http, &origin)
                             .await?;
-                        activate(&registration_state, index, certificate, verified_until).await
+                        activate(
+                            &registration_state,
+                            index,
+                            certificate,
+                            verified_until,
+                            Some(epoch),
+                        )
+                        .await
                     }
                     .await;
                     if result.is_err() {
@@ -642,13 +678,12 @@ pub async fn run(cfg: Config) -> Result<()> {
                             "account controller {index} registration or lease renewal failed"
                         );
                     }
-                    let expires_at = registration_state
-                        .core
-                        .lock()
-                        .await
+                    let core = registration_state.core.lock().await.clone();
+                    let expires_at = core
                         .as_ref()
                         .map_or(0, |core| core.controller_expires_at(index));
-                    tokio::time::sleep(renewal_sleep(&result, expires_at, crate::now())).await;
+                    let pause = renewal_sleep(&result, expires_at, crate::now());
+                    wait_to_register(core, index, pause).await;
                 }
             });
         }
@@ -834,9 +869,110 @@ mod tests {
 
     #[test]
     fn liveness_and_registration_gate_on_maintenance_and_idle_boot() {
-        assert!(is_live(None));
+        assert!(is_live(None, true) && is_live(None, false));
         assert!(should_register_controller(false, None, 0));
         assert!(!should_register_controller(true, None, 0));
+    }
+
+    #[cfg(feature = "test-fixture")]
+    fn leased_core() -> Arc<Core> {
+        struct Accepting;
+        #[async_trait]
+        impl Admission for Accepting {
+            async fn claim(&self, _: &Grant, _: &str, _: &str, _: &str) -> Result<()> {
+                Ok(())
+            }
+            async fn finish(&self, _: &SignedDocument) -> Result<()> {
+                Ok(())
+            }
+            async fn failed(&self, _: &Grant, _: &str) -> Result<()> {
+                Ok(())
+            }
+            async fn cancelled(&self, _: &Grant) -> Result<bool> {
+                Ok(false)
+            }
+        }
+        let f = axiom_pool_protocol::test_support::Fixture::new();
+        let certificate = axiom_pool_protocol::sign(
+            &crate::runtime::AdmissionCertificate {
+                protocol: axiom_pool_protocol::PROTOCOL.into(),
+                worker: f.worker.clone(),
+                expires_at: crate::now() + 240,
+                max_sequences: 4,
+                token_budget: 131072,
+            },
+            &f.issuer,
+            "axiom-pool-admission-v1",
+        )
+        .unwrap();
+        Core::fixture(
+            f.worker.clone(),
+            Identity::from_bytes(&[10; 32]).unwrap(),
+            f.worker_key.clone(),
+            ControllerSpec {
+                issuer: "https://issuer.example".into(),
+                issuer_key: f.issuer.verifying_key(),
+                admission: Arc::new(Accepting),
+            },
+            certificate,
+            Arc::new(
+                PrivateEngines::new(
+                    Some("http://127.0.0.1:8000".into()),
+                    None,
+                    Some("example".into()),
+                    None,
+                )
+                .unwrap(),
+            ),
+        )
+        .unwrap()
+    }
+
+    #[cfg(feature = "test-fixture")]
+    #[tokio::test(start_paused = true)]
+    async fn a_suspended_controller_keeps_the_boot_live_while_it_can_register_again() {
+        let core = leased_core();
+        core.suspend_controller(0, 0);
+        assert!(is_live(Some(&core), true));
+        assert!(!is_live(Some(&core), false));
+        assert!(should_register_controller(false, Some(&core), 0));
+        assert!(!should_register_controller(true, Some(&core), 0));
+        // Registering stays allowed, but a boot that never recovers restarts.
+        tokio::time::advance(std::time::Duration::from_secs(9 * 60)).await;
+        assert!(is_live(Some(&core), true));
+        tokio::time::advance(std::time::Duration::from_secs(2 * 60)).await;
+        assert!(!is_live(Some(&core), true));
+        assert!(should_register_controller(false, Some(&core), 0));
+
+        let core = leased_core();
+        core.quarantine_controller(0);
+        assert!(!is_live(Some(&core), true));
+        assert!(!should_register_controller(false, Some(&core), 0));
+    }
+
+    #[cfg(feature = "test-fixture")]
+    #[tokio::test(start_paused = true)]
+    async fn a_suspension_brings_the_next_registration_forward_without_a_tight_loop() {
+        use std::time::Duration;
+        let core = leased_core();
+        let start = tokio::time::Instant::now();
+        let pause = Duration::from_secs(120);
+        wait_to_register(Some(core.clone()), 0, pause).await;
+        assert_eq!(start.elapsed().as_secs(), 120);
+
+        let start = tokio::time::Instant::now();
+        let waiting = tokio::spawn(wait_to_register(Some(core.clone()), 0, pause));
+        tokio::time::sleep(Duration::from_secs(50)).await;
+        core.suspend_controller(0, 0);
+        waiting.await.unwrap();
+        assert_eq!(start.elapsed().as_secs(), 50);
+
+        // Suspended right after a registration: still wait the retry interval.
+        let core = leased_core();
+        core.suspend_controller(0, 0);
+        let start = tokio::time::Instant::now();
+        wait_to_register(Some(core), 0, pause).await;
+        assert_eq!(start.elapsed().as_secs(), 20);
     }
 
     #[tokio::test]
