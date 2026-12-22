@@ -1040,6 +1040,7 @@ impl DirectClient {
         limits.validate(now())?;
         let request_id = execution_request_id(options.request_id)?;
         input.validate_reasoning()?;
+        input.validate_media_prompt()?;
         let operation = input.operation();
         let video_operation = operation == Operation::Video;
         if let Input::Video { preset, .. } = &input {

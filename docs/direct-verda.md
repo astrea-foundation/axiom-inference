@@ -63,10 +63,30 @@ The guest relay streams request bodies to the worker in chunks of at most
 64 KiB. Its exchange limit remains 288 MiB for both ciphertext formats.
 The relay allows 1 KiB for an attestation challenge, 16 KiB for admission
 or maintenance, 64 KiB for control and no body for health checks. Four
-control slots remain separate from the sixteen exchange slots. The worker
-still materializes bounded ciphertext for authenticated processing. When it
-is not admitted or is under maintenance it discards the body before answering,
-so the client receives that `503` instead of a relay failure.
+control slots and four slots for health checks remain separate from the
+sixteen exchange slots. An exchange owns its slot from start to end. The other
+routes take a slot only while the worker answers them: the relay first reads
+the complete request and later delivers the buffered answer without a slot, so
+slow connections cannot keep others from evidence, admission or health checks.
+
+Every wait on a client has a limit:
+
+| Wait | Limit | Result |
+| --- | --- | --- |
+| complete request headers, or an idle connection | 120 seconds | closed |
+| body of the control routes | 15 seconds in total | `408` |
+| next part of an exchange upload | 30 seconds | `408` |
+| complete exchange upload | 150 seconds | `403` |
+| client that takes no response data | 60 seconds | closed |
+
+An upload may be slow while it keeps moving. A request proof is valid for at
+most 120 seconds, so an upload that reaches the total limit could not be
+accepted. It gets the same `403` as one that the worker refuses for an expired
+proof.
+
+The worker still materializes bounded ciphertext for authenticated processing.
+When it is not admitted or is under maintenance it discards the body before
+answering, so the client receives that `503` instead of a relay failure.
 
 The collector has two FIFO slots shared by public verification and renewal.
 A virtual-time scheduling test models four simultaneous public checks followed
@@ -99,7 +119,7 @@ its original allocation until the engine actually completes; its output is
 discarded and no completion is delivered. Other customers keep running. A
 queued disconnect releases its waiting ticket before claim. Unknown engine
 ownership and execution failures still quarantine the complete worker;
-uncertain claims and accounting failures fence their issuing controller. A full
+accounting failures quarantine their issuing controller. A full
 queue or queue timeout returns an
 E2EE request-bound refusal, with clean EOF, without an inference claim, output,
 or charge. The account controller separately admits up to 100 image tickets
@@ -111,7 +131,8 @@ exchange ends the attempt without a replay. Account fairness depends on
 platform-issued account-bound grants. Local operator admission is scoped to
 operator use.
 
-`/livez` reports worker/ledger health independently of admission lease expiry.
+`/livez` reports worker/ledger health independently of admission lease expiry
+and of a controller that is temporarily suspended.
 The guest supervisor checks all child processes plus text, image and worker
 liveness. A process exit or three failed checks causes complete shutdown and
 key destruction. It never replaces a single engine behind an existing worker.
@@ -509,8 +530,11 @@ and schedules successful lease renewals 90 seconds before lease expiry (clamped
 to 1–120 seconds, with a 20-second retry interval on failure). It claims execution only
 after the private tokenizer and bounded scheduler admit the request. Claims
 revalidate the grant's parent account session; a definitively fenced, unclaimed
-request does not quarantine another customer's worker. An ambiguous claim still
-fences its issuing controller. Signed receipt metadata is queued in private RAM and sent
+request does not affect another customer's work. A claim that the controller
+does not answer never reaches the engine. The worker reports that attempt as
+failed, repeating an unanswered report for about two minutes, and keeps serving.
+The controller releases an attempt it never hears about shortly after its
+deadline. Signed receipt metadata is queued in private RAM and sent
 to the durable controller ledger, with the verified client able to reconcile the
 same receipt. Identical receipts settle once; inference is never replayed.
 
@@ -523,18 +547,37 @@ other). Each controller has an independent registration/renewal loop, lease,
 claim ledger and private receipt outbox. A grant is accepted only from the
 configured controller whose key signed it *and* whose origin it names, so
 controllers that share an issuer key still settle separately; it is claimed,
-cancelled and settled only with that controller. An uncertain claim or
-settlement quarantines only that controller. Registration and renewal remain independent background
+cancelled and settled only with that controller. Registration and renewal remain independent background
 loops for each controller; a failed renewal never extends its signed lease.
 Request-status polls run separately from encrypted events, with a five-second
 attempt timeout and two-second retry interval. Transport errors, HTTP 429 and
-5xx preserve only the existing signed authorization. Lease expiry or definitive
-denial closes output/admission, drains already-owned work without authenticating
-success, and keeps other controllers available. A healthy engine is not retired
-for an account API outage. Engine failures and shutdown
-still quarantine the whole boot. Liveness reflects engine health independently
-of every controller's availability/ledger; only the primary's first verified
-lease commits the boot. The
+5xx preserve only the existing signed authorization. A healthy engine is not
+retired for an account API outage.
+
+The worker keeps these results apart:
+
+- A request deadline, a customer cancellation or a refusal of one attempt ends
+  that attempt only. The controller marks such a refusal with
+  `detail.code=attempt_refused`.
+- Any other definitive refusal, or an expired registration, suspends that
+  controller. Its lease is dropped, no further grants are accepted, and its
+  running work drains without authenticating success. Other controllers stay
+  available.
+- A local accounting failure quarantines that controller until the next boot.
+- Engine failures and shutdown quarantine the whole boot. With separate media
+  engines an unknown outcome closes only [that lane](media-worker.md#when-a-lane-stays-open).
+
+A suspended controller recovers only through a new registration that the worker
+starts after the denial, with a fresh challenge and complete evidence. A lease
+presented to `/v1/admission`, a renewal, or a registration already under way
+cannot reopen it, and work from before the suspension never resumes. The next
+registration starts as soon as 20 seconds have passed since the previous one.
+`/livez` stays successful while a suspended controller can register again,
+because the account service checks it before registering a worker. If every
+controller is still closed ten minutes after suspension, `/livez` fails and the
+guest shuts down for a fresh boot.
+
+Only the primary's first verified lease commits the boot. The
 shared engine capacity is enforced locally, so concurrent controllers queue or
 receive an authenticated busy refusal rather than overcommitting the GPU.
 

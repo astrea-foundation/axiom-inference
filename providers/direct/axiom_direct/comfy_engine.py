@@ -469,6 +469,20 @@ class EngineService:
         self._authorize(request)
         return web.json_response(dict(self.stats.totals), headers={"Cache-Control": "no-store"})
 
+    @staticmethod
+    def _refuse(submitted):
+        """Refuse a job that failed validation, before anything ran for it.
+
+        Naming the job proves to the worker that this job never started. Every
+        other failure leaves that open, so it must not use this answer.
+        """
+        from aiohttp import web
+        names = ("job_id", "request_sha256")
+        owner = {name: submitted.get(name) for name in names} if isinstance(submitted, dict) else {}
+        if not owner or any(not isinstance(v, str) or not re.fullmatch(r"[0-9a-f]{64}", v) for v in owner.values()):
+            raise web.HTTPBadRequest()
+        return web.json_response({"kind": "refused", **owner}, status=400, headers={"Cache-Control": "no-store"})
+
     async def generate(self, request):
         from aiohttp import web
         self._authorize(request)
@@ -476,7 +490,12 @@ class EngineService:
             raise web.HTTPServiceUnavailable()
         self.active = True  # Claim before awaiting body reads, including concurrent submissions.
         try:
-            value = self.validate(await request.json())
+            submitted = await request.json()
+            try:
+                value = self.validate(submitted)
+            except (ValueError, TypeError, KeyError):
+                self.active = False
+                return self._refuse(submitted)
             if hasattr(self.recipe, "configure_runtime"):
                 configure = asyncio.create_task(asyncio.to_thread(self.recipe.configure_runtime, value.get("runtime", default_runtime())))
                 try:

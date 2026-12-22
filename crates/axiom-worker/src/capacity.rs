@@ -66,6 +66,10 @@ impl Capacity {
         drop(s);
         self.changed.notify_waiters();
     }
+    /// Lanes that take no more work until the next boot.
+    pub fn closed_lanes(&self) -> Vec<Operation> {
+        self.state.lock().unwrap().closed_lanes.clone()
+    }
     pub fn enter(
         self: &Arc<Self>,
         account: &str,
@@ -245,7 +249,10 @@ mod tests {
         assert!(video.try_start());
         let mut next_video = c.enter("b", 1, Operation::Video).unwrap();
         assert!(!next_video.try_start());
+        assert!(c.closed_lanes().is_empty());
         c.close_lane(Operation::Video);
+        c.close_lane(Operation::Video);
+        assert_eq!(c.closed_lanes(), [Operation::Video]);
         drop(video);
         drop(image);
         assert!(next_image.try_start());

@@ -184,7 +184,8 @@ A disconnected reader cannot transfer a running GPU job to a new caller.
 A completion event wakes the response writer after cleanup, behind all
 previously reported progress. See [media worker controls](media-worker.md#private-controls-and-measurements).
 Execution or cleanup failure quarantines the engine; uncertain execution retires
-the worker epoch before reuse.
+the worker epoch before reuse. A refusal before rendering and a confirmed stop
+are not uncertain: see [when a lane stays open](media-worker.md#when-a-lane-stays-open).
 
 The existing `PriorityGate` owns the bounded queue, serializes image jobs and
 excludes simultaneous chat/image GPU execution. Queued cancellation removes only

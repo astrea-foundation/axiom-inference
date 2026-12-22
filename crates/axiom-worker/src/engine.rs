@@ -586,9 +586,42 @@ impl PrivateEngines {
         Ok(())
     }
 
+    /// Submit one render. Only an answer that names this exact job as refused
+    /// proves that nothing was started for it. Any other failure says nothing
+    /// about the engine.
+    async fn submit_media(
+        &self,
+        origin: &str,
+        token: &str,
+        request: &Value,
+        id: &str,
+        digest: &str,
+    ) -> Result<reqwest::Response> {
+        let mut response = self
+            .http
+            .post(format!("{origin}/axiom/v1/generate"))
+            .bearer_auth(token)
+            .json(request)
+            .send()
+            .await?;
+        if response.status() != reqwest::StatusCode::BAD_REQUEST {
+            return Ok(response.error_for_status()?);
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            body.extend_from_slice(&chunk);
+            ensure!(body.len() <= 1024, "engine refusal limit");
+        }
+        ensure!(
+            strict::decode::<Value>(&body)?
+                == json!({"kind": "refused", "job_id": id, "request_sha256": digest}),
+            "unconfirmed engine refusal"
+        );
+        Err(EngineRefused.into())
+    }
+
     async fn image(
         &self,
-        job: &Job,
         request: ImageRequest,
         cancel: CancellationToken,
         events: mpsc::Sender<Event>,
@@ -620,13 +653,8 @@ impl PrivateEngines {
         let token =
             std::env::var("AXIOM_IMAGE_ENGINE_TOKEN").context("private image token unavailable")?;
         let response = self
-            .http
-            .post(format!("{origin}/axiom/v1/generate"))
-            .bearer_auth(&token)
-            .json(&request)
-            .send()
-            .await?
-            .error_for_status()?;
+            .submit_media(origin, &token, &request, &id, &digest)
+            .await?;
         let signal = self
             .http
             .post(format!("{origin}/axiom/v1/cancel"))
@@ -642,7 +670,6 @@ impl PrivateEngines {
                 &digest,
                 ResultFormat::Png(width, height),
                 u64::from(steps),
-                job.binding.limits.deadline,
                 &events,
             ),
         )
@@ -663,7 +690,6 @@ impl PrivateEngines {
     }
     async fn video(
         &self,
-        job: &Job,
         input: Input,
         events: mpsc::Sender<Event>,
         cancel: CancellationToken,
@@ -693,13 +719,8 @@ impl PrivateEngines {
         let token =
             std::env::var("AXIOM_VIDEO_ENGINE_TOKEN").context("private video token unavailable")?;
         let response = self
-            .http
-            .post(format!("{origin}/axiom/v1/generate"))
-            .bearer_auth(&token)
-            .json(&request)
-            .send()
-            .await?
-            .error_for_status()?;
+            .submit_media(origin, &token, &request, &id, &digest)
+            .await?;
         let signal = self
             .http
             .post(format!("{origin}/axiom/v1/cancel"))
@@ -715,7 +736,6 @@ impl PrivateEngines {
                 &digest,
                 ResultFormat::Mp4(preset.spec()),
                 preset.steps(),
-                job.binding.limits.deadline,
                 &events,
             ),
         )
@@ -735,8 +755,19 @@ impl PrivateEngines {
     }
 }
 
+/// The engine refused the job before it started anything.
 #[derive(Debug)]
-pub(crate) struct DrainedRenderError;
+pub struct EngineRefused;
+impl std::fmt::Display for EngineRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("media engine refused the job")
+    }
+}
+impl std::error::Error for EngineRefused {}
+
+/// The render ended early and the engine cleaned up after it.
+#[derive(Debug)]
+pub struct DrainedRenderError;
 impl std::fmt::Display for DrainedRenderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("media render failed after cleanup")
@@ -750,9 +781,10 @@ enum ResultFormat {
     Mp4(axiom_pool_protocol::video::VideoSpec),
 }
 
-/// Only a controller-confirmed cancellation reaches this token. The engine
-/// installs its owner before sending headers. A signal (even a 202 response)
-/// never releases capacity. Always drain the original, identity-bound stream.
+/// Only a controller-confirmed cancellation or the job's deadline reaches this
+/// token. The engine installs its owner before sending headers. A signal (even
+/// a 202 response) never releases capacity. Always drain the original,
+/// identity-bound stream.
 async fn drain_media(
     cancel: CancellationToken,
     signal: reqwest::RequestBuilder,
@@ -776,7 +808,6 @@ async fn read_media_response(
     digest: &str,
     format: ResultFormat,
     expected_steps: u64,
-    deadline: u64,
     events: &mpsc::Sender<Event>,
 ) -> Result<Vec<u8>> {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -790,7 +821,6 @@ async fn read_media_response(
     let mut drained_error = false;
     let mut completed_steps = 0;
     while let Some(chunk) = response.chunk().await? {
-        ensure!(crate::now() < deadline, "image deadline");
         received += chunk.len();
         ensure!(received <= limit, "image response limit");
         for fragment in chunk.split_inclusive(|byte| *byte == b'\n') {
@@ -972,7 +1002,6 @@ mod image_stream_tests {
                 "bound",
                 ResultFormat::Png(256, 256),
                 8,
-                crate::now() + 30,
                 &events,
             )
             .await
@@ -1030,7 +1059,6 @@ mod image_stream_tests {
                     "bound",
                     ResultFormat::Png(256, 256),
                     8,
-                    crate::now() + 30,
                     &events
                 )
                 .await
@@ -1146,7 +1174,7 @@ impl Engine for PrivateEngines {
                 )
                 .await
             }
-            video @ Input::Video { .. } => self.video(job, video, events, cancel).await,
+            video @ Input::Video { .. } => self.video(video, events, cancel).await,
             Input::Image {
                 prompt,
                 references,
@@ -1157,7 +1185,6 @@ impl Engine for PrivateEngines {
                 seed,
             } => {
                 self.image(
-                    job,
                     ImageRequest {
                         prompt,
                         references,
