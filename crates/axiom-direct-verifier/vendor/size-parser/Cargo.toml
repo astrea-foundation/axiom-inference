@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: © 2025 Phala Network <dstack@phala.network>
+#
+# SPDX-License-Identifier: Apache-2.0
+
+# Unmodified src/ from dstack/size-parser at the revision that
+# scripts/vendor_clients.py records. Only this manifest differs: it spells out
+# the values that upstream inherits from its workspace.
+[package]
+name = "size-parser"
+version = "0.6.8"
+authors = ["Kevin Wang <wy721@qq.com>", "Leechael <Leechael@github.com>"]
+edition = "2021"
+license = "Apache-2.0"
+description = "A utility crate for parsing and handling memory sizes with serde support"
+repository = "https://github.com/Dstack-TEE/dstack"
+publish = false
+
+[dependencies]
+anyhow = { version = "1.0.97", default-features = false }
+serde = { version = "1.0.228", default-features = false, features = ["derive"], optional = true }
+thiserror = "2.0.12"
+
+[features]
+default = []
+serde = ["dep:serde"]
+
+[dev-dependencies]
+serde_json = { version = "1.0.140", default-features = false, features = ["std"] }

@@ -124,9 +124,12 @@ the expected model on the uncensored proxy. The OS identity comes from
 
 `src/dstack_sev.rs` is the unmodified Apache-2.0
 [upstream SNP module](https://github.com/Dstack-TEE/dstack/blob/5c93a28b3ee73f0da5c74686d4d80425afcf78bf/dstack/dstack-mr/src/sev.rs),
-including its measurement tests. Using this module with the matching
-`dstack-types` revision avoids importing unrelated object-file decompression.
-For upgrades, review the release, update the source and digest checked by
-`scripts/vendor_clients.py`, and keep the Git revision and OS identity in sync.
+including its measurement tests. `vendor/dstack-types` and `vendor/size-parser`
+hold the unmodified `src/` of the two packages it needs, from the same revision.
+Their manifests only spell out values that upstream inherits from its workspace.
+Do not replace them with a Git dependency: Cargo would also check out upstream's
+submodules, whose paths are too long for Cargo on Windows.
+For upgrades, review the release, update these sources and the digests in
+`scripts/vendor_clients.py`, and keep the revision and OS identity in sync.
 Run the verifier tests in both workspaces, refresh both consumer packages
 and qualify new signed executable digests before deployment.
