@@ -3,7 +3,15 @@
 //! booleans and supplied collateral never select trust or bypass verification.
 #![forbid(unsafe_code)]
 mod cert;
+// Unmodified dstack-mr/src/sev.rs at the dstack-types revision, Apache-2.0.
+// Only the SNP verifier is needed. The full CLI also builds unrelated object
+// file decompression. scripts/vendor_clients.py checks the upstream digest.
+#[allow(dead_code)]
+#[cfg_attr(test, allow(clippy::type_complexity))]
+#[rustfmt::skip]
+mod dstack_sev;
 mod json;
+pub mod near;
 mod nvidia;
 mod release;
 mod snp;

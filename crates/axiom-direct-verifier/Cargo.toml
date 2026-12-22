@@ -13,6 +13,10 @@ path = "src/main.rs"
 [dependencies]
 anyhow = "1"
 base64 = "0.22"
+binrw = { version = "0.15.1", default-features = false, features = ["std"] }
+serde-human-bytes = "0.1.2"
+dstack-types = { version = "=0.6.8", git = "https://github.com/Dstack-TEE/dstack", rev = "5c93a28b3ee73f0da5c74686d4d80425afcf78bf" }
+serde-saphyr = "2"
 ed25519-dalek = "2"
 futures-util = "0.3"
 hex = "0.4"

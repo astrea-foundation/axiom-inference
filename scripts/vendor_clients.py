@@ -66,6 +66,10 @@ def package_direct_verifier(target, *, desktop=False):
         if hashlib.sha256((destination / name).read_bytes()).hexdigest() != expected:
             raise RuntimeError("vendored direct verifier was edited; preserve it before refreshing")
     source = ROOT / "crates/axiom-direct-verifier"
+    # Apache-2.0 dstack/dstack-mr/src/sev.rs at 5c93a28b3ee73f0da5c74686d4d80425afcf78bf.
+    upstream = (source / "src/dstack_sev.rs").read_bytes()
+    if hashlib.sha256(upstream).hexdigest() != "755e99612e5f97200d43f146a3686bf70f85b5c2d89b33bbadcd978e5defac9d":
+        raise RuntimeError("dstack SNP source differs from the reviewed upstream revision")
     # The standalone lock is validated independently of the worker workspace.
     sources = {"LICENSE": ROOT / "LICENSE", "Cargo.lock": source / "Cargo.lock"}
     sources.update({p.relative_to(source).as_posix(): p for p in sorted((source / "src").glob("*.rs"))})

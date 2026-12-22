@@ -103,3 +103,30 @@ rule explicitly. Policy-negative CPU fixtures mutate VMPL, signer selection,
 TCB equality and the alias-complete bit before signing with the synthetic VCEK;
 separate cases corrupt signatures/padding. Required named valid cases must
 remain positive in both the exporter and native test.
+
+## NEAR worker CPU evidence
+
+The separate `--near-snp` mode verifies the CPU portion of the NEAR
+`near-snp-nvidia-gateway-v1` contract. It takes one bounded JSON object on
+stdin containing `model`, `nonce`, `signing_public_key`, `tls_fingerprint`,
+`app_compose`, `dstack_attestation` and `amd_collateral`. It returns the verified
+measurement, OS image hash, application ID, manifest digest and earliest AMD
+expiry. There is no network access in this mode. Each caller must independently
+verify the Intel gateway, GPU, peer set, transport and signed reply.
+
+The Turin firmware floor and root come from the reviewed values in
+`deploy/direct/vendor-roots.json`. The NEAR profile binds the Ed25519 key and
+worker TLS fingerprint to the caller's 32-byte challenge, authenticates the
+canonical dstack V0 SNP envelope, recomputes the launch and checks HOST_DATA
+against the exact MrConfigV3 document. The measured application must declare
+the expected model on the uncensored proxy. The OS identity comes from
+[dstack OS 0.6.8](https://github.com/Dstack-TEE/dstack/releases/tag/os-v0.6.8).
+
+`src/dstack_sev.rs` is the unmodified Apache-2.0
+[upstream SNP module](https://github.com/Dstack-TEE/dstack/blob/5c93a28b3ee73f0da5c74686d4d80425afcf78bf/dstack/dstack-mr/src/sev.rs),
+including its measurement tests. Using this module with the matching
+`dstack-types` revision avoids importing unrelated object-file decompression.
+For upgrades, review the release, update the source and digest checked by
+`scripts/vendor_clients.py`, and keep the Git revision and OS identity in sync.
+Run the verifier tests in both workspaces, refresh both consumer packages
+and qualify new signed executable digests before deployment.
