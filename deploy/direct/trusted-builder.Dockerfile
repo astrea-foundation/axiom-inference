@@ -14,16 +14,20 @@ RUN set -eu; case "$AXIOM_PROFILE" in media) set -- --features axiom-worker/medi
 FROM --platform=linux/amd64 docker.io/library/ubuntu:26.04@sha256:6a06111c3b0a8600feadb270aec771dc239bf407b25625f93f44ab00e11f4d3c AS dependencies
 ENV DEBIAN_FRONTEND=noninteractive UV_PYTHON_INSTALL_DIR=/opt/axiom/python UV_LINK_MODE=copy UV_NO_CACHE=1
 RUN printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d && chmod 755 /usr/sbin/policy-rc.d \
- && apt-get update -qq && apt-get install -y --no-install-recommends \
+ && apt-get update -qq --error-on=any && apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg python3 python3-venv build-essential cmake ninja-build git pkg-config libssl-dev \
     systemd systemd-sysv udev dbus netplan.io chrony iproute2 kmod busybox-initramfs initramfs-tools \
-    squashfs-tools cryptsetup-bin rsync jq cpio gzip zstd util-linux \
+    squashfs-tools cryptsetup-bin rsync jq cpio gzip zstd util-linux
+# Ubuntu replaces earlier driver builds in the live package indexes. Resolve
+# the qualified kernel and matching NVIDIA stack from the same signed snapshot.
+# The normal archive above supplies ca-certificates for the HTTPS snapshot.
+RUN snapshot=20261102T093000Z \
+ && apt-get -S "$snapshot" update -qq --error-on=any \
+ && apt-get -S "$snapshot" install -y --no-install-recommends \
     linux-image-7.0.0-38-generic=7.0.0-38.38 \
  && ln -sfn vmlinuz-7.0.0-38-generic /boot/vmlinuz \
- && ln -sfn initrd.img-7.0.0-38-generic /boot/initrd.img
-# Configure initramfs-tools and the target kernel before NVIDIA's postinst
-# invokes update-initramfs. The builder's own uname is deliberately irrelevant.
-RUN apt-get install -y --no-install-recommends \
+ && ln -sfn initrd.img-7.0.0-38-generic /boot/initrd.img \
+ && apt-get -S "$snapshot" install -y --no-install-recommends \
     linux-modules-nvidia-595-server-open-7.0.0-38-generic=7.0.0-38.38+2 \
     libnvidia-compute-595-server=595.91.07-0ubuntu0.26.04.2 \
     nvidia-utils-595-server=595.91.07-0ubuntu0.26.04.2 \
@@ -56,7 +60,7 @@ RUN set -eu; case "$AXIOM_PROFILE" in legacy) extra=vllm ;; media) extra=comfy-v
 RUN git clone --filter=blob:none https://github.com/Comfy-Org/ComfyUI.git /opt/ComfyUI \
  && git -C /opt/ComfyUI checkout 19ae172bff6c9e4c738e7f2e00fe087f5b5b46ab \
  && git -C /opt/ComfyUI rev-parse HEAD > /opt/ComfyUI/AXIOM_REVISION
-RUN apt-get install -y --no-install-recommends nvidia-modprobe
+RUN apt-get update -qq --error-on=any && apt-get install -y --no-install-recommends nvidia-modprobe
 RUN if [ "$AXIOM_PROFILE" = media ]; then \
       apt-get update -qq && apt-get install -y --no-install-recommends ffmpeg \
       && git init -q /opt/ComfyUI-video \

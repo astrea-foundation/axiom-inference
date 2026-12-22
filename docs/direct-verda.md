@@ -755,6 +755,13 @@ recovery. Clients cannot clear quarantine or replay inference automatically.
   GPU confidential computing enabled in production mode, developer tools off.
 - Ubuntu kernel `7.0.0-38-generic`, NVIDIA open driver `595.91.07`, virtio root
   `/dev/vda1` and separate ext4 boot partition `/dev/vda13`.
+  The trusted builder installs the kernel, precompiled module and NVIDIA
+  userspace from the [Ubuntu archive snapshot](https://snapshot.ubuntu.com/)
+  at `20261102T093000Z`. Ubuntu replaces older driver packages in the live
+  indexes. The snapshot applies only to these two installation steps.
+  Install the kernel first so the NVIDIA package can update its initramfs.
+  When qualifying a new driver, review the kernel and module together with
+  the userspace versions, then test a clean build and an attested GPU boot.
 - Approximately 87 GiB guest RAM. The 44.94 GiB pinned model inventory lives in
   a 52 GiB private tmpfs; there is no swap or persistent prompt/output cache.
   Untrusted persistent storage may cache only public, hash-pinned model bytes.
