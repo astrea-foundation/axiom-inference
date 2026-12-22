@@ -572,7 +572,6 @@ dependencies = [
 [[package]]
 name = "dstack-types"
 version = "0.6.8"
-source = "git+https://github.com/Dstack-TEE/dstack?rev=5c93a28b3ee73f0da5c74686d4d80425afcf78bf#5c93a28b3ee73f0da5c74686d4d80425afcf78bf"
 dependencies = [
  "ciborium",
  "hex",
@@ -2124,10 +2123,10 @@ checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
 [[package]]
 name = "size-parser"
 version = "0.6.8"
-source = "git+https://github.com/Dstack-TEE/dstack?rev=5c93a28b3ee73f0da5c74686d4d80425afcf78bf#5c93a28b3ee73f0da5c74686d4d80425afcf78bf"
 dependencies = [
  "anyhow",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 

@@ -15,7 +15,9 @@ anyhow = "1"
 base64 = "0.22"
 binrw = { version = "0.15.1", default-features = false, features = ["std"] }
 serde-human-bytes = "0.1.2"
-dstack-types = { version = "=0.6.8", git = "https://github.com/Dstack-TEE/dstack", rev = "5c93a28b3ee73f0da5c74686d4d80425afcf78bf" }
+# Copied, not fetched: the upstream repository has submodules with paths too long
+# for Cargo on Windows. scripts/vendor_clients.py checks the reviewed digests.
+dstack-types = { version = "=0.6.8", path = "vendor/dstack-types" }
 serde-saphyr = "2"
 ed25519-dalek = "2"
 futures-util = "0.3"
