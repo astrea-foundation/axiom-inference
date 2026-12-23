@@ -195,20 +195,82 @@ fn encode_reference_png(pixels: &image::RgbaImage) -> Result<Vec<u8>> {
     Ok(output)
 }
 
+// Preserve sharp color boundaries on flat art while retaining quality 92 for rich palettes.
+// Sample at most 4096 points across the frame with a deterministic jitter per bin
+// so that e.g. a vertical stripe does not always land on the same column.
+fn small_palette(pixels: &image::RgbaImage) -> bool {
+    let mut colors = std::collections::HashSet::with_capacity(257);
+    let stride = (pixels.as_raw().len() / 4).div_ceil(4096);
+    for (i, chunk) in pixels.as_raw().chunks(stride * 4).enumerate() {
+        let offset = (i.wrapping_mul(0x9e37_79b9) % (chunk.len() / 4)) * 4;
+        // Alpha ramps add no new foreground colors. Fully transparent pixels
+        // may contain arbitrary RGB left behind by an editor.
+        if chunk[offset + 3] == 0 {
+            continue;
+        }
+        colors.insert(&chunk[offset..offset + 3]);
+        if colors.len() > 256 {
+            return false;
+        }
+    }
+    true
+}
+
 fn encode_reference_webp(pixels: &image::RgbaImage) -> Result<Vec<u8>> {
     let opaque = pixels.pixels().all(|p| p[3] == 255);
+    let lossless = small_palette(pixels);
     let encoded = if opaque {
         let rgb = packed_rgb(pixels);
         webp::Encoder::from_rgb(&rgb, pixels.width(), pixels.height())
-            .encode_simple(false, REFERENCE_WEBP_QUALITY)
+            .encode_simple(lossless, REFERENCE_WEBP_QUALITY)
     } else {
         webp::Encoder::from_rgba(pixels.as_raw(), pixels.width(), pixels.height())
-            .encode_simple(false, REFERENCE_WEBP_QUALITY)
+            .encode_simple(lossless, REFERENCE_WEBP_QUALITY)
     }
     .map_err(|err| anyhow::anyhow!("reference WebP encoding failed: {err:?}"))?;
     let bytes = encoded.to_vec();
     ensure!(clean_webp(&bytes), "encoded WebP failed validation");
     Ok(bytes)
+}
+
+/// Compare adjacent grid points jointly. Penalize both shape error and distance
+/// from the capped size, symmetrically for portrait and landscape inputs.
+fn reference_grid(width: u32, height: u32, budget: u64) -> (u32, u32) {
+    let scale = (budget as f64 / (f64::from(width) * f64::from(height)))
+        .sqrt()
+        .min(1.0);
+    let target = |side| f64::from(side) * scale;
+    let neighbors = |side| {
+        let units = target(side) / 32.0;
+        let low = (units.floor() as u32).max(1) * 32;
+        let high = (units.ceil() as u32).max(1) * 32;
+        [low, high]
+    };
+    let mut best = (32, 32);
+    let mut score = f64::INFINITY;
+    for w in neighbors(width) {
+        for h in neighbors(height) {
+            if u64::from(w) * u64::from(h) > budget {
+                continue;
+            }
+            let x = (f64::from(w) / target(width)).ln();
+            let y = (f64::from(h) / target(height)).ln();
+            let error = (x - y).abs() + 0.25 * (x.abs() + y.abs());
+            if error < score {
+                score = error;
+                best = (w, h);
+            }
+        }
+    }
+    best
+}
+
+fn oriented_pixels(raw: &[u8]) -> Result<image::DynamicImage> {
+    let mut decoder = reader(raw, 8192, 128 * 1024 * 1024)?.into_decoder()?;
+    let orientation = decoder.orientation()?;
+    let mut pixels = image::DynamicImage::from_decoder(decoder)?;
+    pixels.apply_orientation(orientation);
+    Ok(pixels)
 }
 
 impl InlineImage {
@@ -278,29 +340,9 @@ impl InlineImage {
             width > 0 && height > 0 && u64::from(width) * u64::from(height) <= 32 * 1024 * 1024,
             "source reference pixel limit"
         );
-        let mut decoder = reader(&raw, 8192, 128 * 1024 * 1024)?.into_decoder()?;
-        let orientation = decoder.orientation()?;
-        let mut pixels = image::DynamicImage::from_decoder(decoder)?;
-        pixels.apply_orientation(orientation);
-        let scale = (max_pixels as f64 / (f64::from(pixels.width()) * f64::from(pixels.height())))
-            .sqrt()
-            .min(1.0);
-        // Round down to Comfy's 32-pixel grid with tiny IEEE-754 epsilon so exact
-        // grid hits (e.g. 1920x1080 -> 1024x576) keep their exact dimensions.
-        let mut width =
-            (((f64::from(pixels.width()) * scale / 32.0) + 1e-9).floor() as u32 * 32).max(32);
-        let mut height =
-            (((f64::from(pixels.height()) * scale / 32.0) + 1e-9).floor() as u32 * 32).max(32);
-        while u64::from(width) * u64::from(height) > max_pixels && (width > 32 || height > 32) {
-            if width >= height && width > 32 {
-                width -= 32;
-            } else if height > 32 {
-                height -= 32;
-            } else {
-                break;
-            }
-        }
-        let pixels = resize_rgba(&pixels, width, height);
+        let pixels = oriented_pixels(&raw)?;
+        let (width, height) = reference_grid(pixels.width(), pixels.height(), max_pixels);
+        let pixels = fit_reference(&pixels, width, height);
         let (encoded, output_mime) = match output_format {
             ReferenceFormat::Png => (encode_reference_png(&pixels)?, "image/png"),
             ReferenceFormat::Webp => (encode_reference_webp(&pixels)?, "image/webp"),
@@ -335,9 +377,7 @@ impl InlineImage {
             width > 0 && height > 0 && u64::from(width) * u64::from(height) <= 32 * 1024 * 1024,
             "source image pixel limit"
         );
-        let image = reader(&raw, 8192, 128 * 1024 * 1024)?
-            .decode()
-            .context("input image decoding failed")?;
+        let image = oriented_pixels(&raw).context("input image decoding failed")?;
         let image = if image.width() > MAX_IMAGE_EDGE || image.height() > MAX_IMAGE_EDGE {
             image.thumbnail(MAX_IMAGE_EDGE, MAX_IMAGE_EDGE)
         } else {
@@ -422,6 +462,27 @@ impl InlineImage {
     pub fn data_url(&self) -> String {
         format!("data:{};base64,{}", self.mime_type, self.data)
     }
+}
+
+// Tiny images and extreme ratios can be far from any grid point. Pad with
+// transparency when snapping to the grid would stretch the artwork by over 2%.
+fn fit_reference(source: &image::DynamicImage, width: u32, height: u32) -> image::RgbaImage {
+    let sx = f64::from(width) / f64::from(source.width());
+    let sy = f64::from(height) / f64::from(source.height());
+    if sx.max(sy) <= 1.02 * sx.min(sy) {
+        return resize_rgba(source, width, height);
+    }
+    let scale = sx.min(sy).min(1.0);
+    let w = ((f64::from(source.width()) * scale).round() as u32).clamp(1, width);
+    let h = ((f64::from(source.height()) * scale).round() as u32).clamp(1, height);
+    let mut canvas = image::RgbaImage::new(width, height);
+    image::imageops::replace(
+        &mut canvas,
+        &resize_rgba(source, w, h),
+        i64::from((width - w) / 2),
+        i64::from((height - h) / 2),
+    );
+    canvas
 }
 
 /// Lanczos filtering expects linear light and premultiplied alpha. Filtering
@@ -629,6 +690,72 @@ mod tests {
     }
 
     #[test]
+    fn reference_grid_preserves_presets_and_tiny_art() {
+        for (w, h) in [
+            (960, 640),
+            (896, 672),
+            (1024, 576),
+            (576, 1024),
+            (640, 960),
+            (672, 896),
+            (768, 768),
+        ] {
+            assert_eq!(reference_grid(w, h, u64::from(w) * u64::from(h)), (w, h));
+        }
+        assert_eq!(reference_grid(288, 255, MAX_REFERENCE_PIXELS), (288, 256));
+        assert_eq!(reference_grid(255, 288, MAX_REFERENCE_PIXELS), (256, 288));
+        for (w, h) in [(8192, 1), (33, 33), (1, 1), (31, 300), (8192, 2048)] {
+            for cap in [1024, MAX_VIDEO_REFERENCE_PIXELS, MAX_REFERENCE_PIXELS] {
+                let (x, y) = reference_grid(w, h, cap);
+                assert!(
+                    x >= 32
+                        && y >= 32
+                        && x % 32 == 0
+                        && y % 32 == 0
+                        && u64::from(x) * u64::from(y) <= cap
+                );
+            }
+        }
+        let input = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            24,
+            8,
+            image::Rgba([255; 4]),
+        ));
+        let result = fit_reference(&input, 32, 32);
+        assert_eq!(result.pixels().filter(|p| p[3] == 255).count(), 24 * 8);
+    }
+
+    #[test]
+    fn flat_color_webp_preserves_thin_red_and_blue_stripes() {
+        let input = image::RgbaImage::from_fn(1024, 576, |x, _| {
+            if x < 100 {
+                image::Rgba([0; 4])
+            } else if x % 4 < 2 {
+                image::Rgba([255, 0, 0, 255])
+            } else {
+                image::Rgba([0, 0, 255, 255])
+            }
+        });
+        let encoded = encode_reference_webp(&input).unwrap();
+        assert_eq!(image::load_from_memory(&encoded).unwrap().to_rgba8(), input);
+    }
+
+    #[test]
+    fn alpha_ramps_do_not_turn_two_color_art_into_a_photo() {
+        let input = image::RgbaImage::from_fn(1024, 576, |x, y| {
+            let alpha = (y % 255 + 1) as u8;
+            if x % 4 < 2 {
+                image::Rgba([255, 0, 0, alpha])
+            } else {
+                image::Rgba([0, 0, 255, alpha])
+            }
+        });
+        assert!(small_palette(&input));
+        let encoded = encode_reference_webp(&input).unwrap();
+        assert_eq!(image::load_from_memory(&encoded).unwrap().to_rgba8(), input);
+    }
+
+    #[test]
     fn video_references_cap_to_h3_area_and_hit_exact_32px_canvases() {
         let portrait = InlineImage::from_video_reference_upload(
             "image/png",
@@ -755,5 +882,44 @@ mod tests {
             InlineImage::from_image_reference_upload("image/png", &large, 5, ReferenceFormat::Png)
                 .unwrap();
         assert_eq!((five.width, five.height), (512, 512));
+    }
+
+    #[test]
+    fn uploads_apply_rotation_and_mirroring_before_dropping_metadata() {
+        let pixels =
+            image::RgbImage::from_fn(64, 32, |x, _| image::Rgb([if x < 32 { 0 } else { 255 }; 3]));
+        let mut jpeg = Cursor::new(Vec::new());
+        pixels.write_to(&mut jpeg, ImageFormat::Jpeg).unwrap();
+        for orientation in [2, 6] {
+            let mut source = jpeg.get_ref().clone();
+            let mut exif =
+                b"\xff\xe1\x00\x22Exif\0\0II\x2a\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0"
+                    .to_vec();
+            exif.extend_from_slice(&[orientation, 0, 0, 0, 0, 0, 0, 0]);
+            source.splice(2..2, exif);
+            let encoded = STANDARD.encode(source);
+            for upload in [
+                InlineImage::from_upload("image/jpeg", &encoded).unwrap(),
+                InlineImage::from_reference_upload("image/jpeg", &encoded).unwrap(),
+            ] {
+                let raw = STANDARD.decode(upload.data).unwrap();
+                let result = image::load_from_memory(&raw).unwrap().to_rgb8();
+                assert_eq!(
+                    result.dimensions(),
+                    if orientation == 2 { (64, 32) } else { (32, 64) }
+                );
+                assert_eq!(result.get_pixel(4, 4)[0] > 128, orientation == 2);
+                assert!(
+                    ImageReader::new(Cursor::new(raw))
+                        .with_guessed_format()
+                        .unwrap()
+                        .into_decoder()
+                        .unwrap()
+                        .exif_metadata()
+                        .unwrap()
+                        .is_none()
+                );
+            }
+        }
     }
 }

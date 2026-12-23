@@ -327,6 +327,11 @@ def test_image_and_video_recipes_accept_single_frame_png_and_webp_references_onl
         def __exit__(self, *args):
             return False
 
+        info = {}
+
+        def getbands(self):
+            return ("R", "G", "B")
+
         def convert(self, mode):
             return self
 
@@ -443,8 +448,10 @@ def test_video_recipe_two_pass_decodes_audio_from_pass1_and_scales_progress(
         n_frames = 1
         size = (512, 512)
         width = height = 512
+        info = {}
         def __enter__(self): return self
         def __exit__(self, *a): return False
+        def getbands(self): return ("R", "G", "B")
         def convert(self, mode): return self
 
     class FakeTensor:
@@ -544,8 +551,10 @@ def test_video_recipe_reanchors_opening_guide_on_pass2_upscaled_canvas(monkeypat
         n_frames = 1
         size = (512, 512)
         width = height = 512
+        info = {}
         def __enter__(self): return self
         def __exit__(self, *a): return False
+        def getbands(self): return ("R", "G", "B")
         def convert(self, mode): return self
 
     class FakeTensor:

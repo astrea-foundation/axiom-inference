@@ -9,7 +9,10 @@ async fn main() {
             axiom_direct_verifier::self_test()?;
             return Ok(serde_json::json!({"passed":true,"native":true}));
         }
-        anyhow::ensure!(args.is_empty(), "invalid arguments");
+        anyhow::ensure!(
+            args.is_empty() || args == ["--near-snp"],
+            "invalid arguments"
+        );
         let mut input = Vec::new();
         tokio::time::timeout(
             std::time::Duration::from_secs(55),
@@ -18,6 +21,9 @@ async fn main() {
                 .read_to_end(&mut input),
         )
         .await??;
+        if args == ["--near-snp"] {
+            return axiom_direct_verifier::near::verify_input(&input);
+        }
         axiom_direct_verifier::verify(&input).await
     }
     .await;

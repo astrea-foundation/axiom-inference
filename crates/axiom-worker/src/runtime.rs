@@ -1,5 +1,5 @@
 use crate::{
-    admission::Admission,
+    admission::{Admission, AttemptEnd, AttemptRefused, ControllerUnavailable, watch_attempt},
     capacity::{Capacity, MAX_QUEUE_SECONDS, Ticket},
     engine::{Completed, Engine, Event, Job},
 };
@@ -27,12 +27,16 @@ use std::{
     collections::BTreeMap,
     convert::Infallible,
     sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        Arc, Mutex as StdMutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
     },
     time::Duration,
 };
-use tokio::sync::{Mutex, Semaphore, mpsc};
+use tokio::{
+    sync::{Mutex, Notify, Semaphore, mpsc},
+    task::JoinSet,
+    time::Instant,
+};
 use tokio_util::sync::CancellationToken;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -52,17 +56,70 @@ pub struct ControllerSpec {
     pub admission: Arc<dyn Admission>,
 }
 
-/// Lease, ledger and health of one controller. A grant is accepted only from
-/// the controller named by its signed issuer, and is claimed and settled only
-/// with that controller. An uncertain claim or settlement for one controller's
-/// ledger quarantines that controller; engine failures quarantine the boot.
+/// Whether a controller's grants may be accepted.
+#[derive(Clone, Copy)]
+enum Standing {
+    Open,
+    /// The controller denied this worker. Its lease is gone and its work stops.
+    /// Only a new registration, with fresh attestation, can reopen it.
+    Suspended(Instant),
+    /// The local accounting for this controller failed. Only a new boot helps.
+    Quarantined,
+}
+
+struct Lease {
+    expires: u64,
+    standing: Standing,
+    /// Counts closures. Work and registrations from before a closure stay void.
+    epoch: u64,
+}
+impl Lease {
+    fn open(&self) -> bool {
+        matches!(self.standing, Standing::Open)
+    }
+    fn close(&mut self, standing: Standing) {
+        self.standing = standing;
+        self.expires = 0;
+        self.epoch += 1;
+    }
+}
+
+/// Lease and ledger of one controller. A grant is accepted only from the
+/// controller named by its signed issuer, and is claimed and settled only with
+/// that controller. A controller that denies this worker is suspended alone;
+/// engine failures quarantine the boot.
 struct Controller {
     issuer: String,
     issuer_key: ed25519_dalek::VerifyingKey,
     admission: Arc<dyn Admission>,
-    expires: AtomicU64,
-    healthy: AtomicBool,
+    lease: StdMutex<Lease>,
+    suspended: Notify,
 }
+impl Controller {
+    fn lease(&self) -> MutexGuard<'_, Lease> {
+        // Every update is a set of plain stores, so a poisoned lock is intact.
+        self.lease
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// How long a boot with no usable controller stays live while it registers
+/// again. Afterwards the guest restarts it, as it would a failed engine.
+const RECOVERY_WINDOW: Duration = Duration::from_secs(10 * 60);
+/// How long a media engine may take to confirm that a job ended after its
+/// deadline. A cancelled render stops at its next step and then cleans up. The
+/// controller also waits this long before it gives the attempt's slot away.
+const MEDIA_STOP_WAIT: Duration = Duration::from_secs(60);
+/// Pauses between repeated reports of an attempt that ended without a bill.
+/// The controller releases the attempt by itself soon after its deadline.
+const REPORT_RETRIES: [Duration; 5] = [
+    Duration::from_secs(1),
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(30),
+    Duration::from_secs(60),
+];
 
 /// At most one primary and three additional controllers.
 pub const MAX_CONTROLLERS: usize = 4;
@@ -209,8 +266,12 @@ impl Core {
                 issuer: spec.issuer,
                 issuer_key: spec.issuer_key,
                 admission: spec.admission,
-                expires: AtomicU64::new(if index == initial { cert.expires_at } else { 0 }),
-                healthy: AtomicBool::new(true),
+                lease: StdMutex::new(Lease {
+                    expires: if index == initial { cert.expires_at } else { 0 },
+                    standing: Standing::Open,
+                    epoch: 0,
+                }),
+                suspended: Notify::new(),
             })
             .collect();
         Ok(Arc::new(Self {
@@ -235,13 +296,33 @@ impl Core {
     pub fn renew(&self, certificate: &SignedDocument) -> Result<()> {
         self.renew_controller(0, certificate)
     }
+    /// Extend an open lease. This never reopens a closed controller.
     pub fn renew_controller(&self, index: usize, certificate: &SignedDocument) -> Result<()> {
+        self.extend_lease(index, certificate, None)
+    }
+    /// Apply the lease of a registration that this worker started itself while
+    /// the controller was at `epoch`. The registration proved this exact boot
+    /// again, so it also reopens a controller suspended at that epoch.
+    pub fn register_controller(
+        &self,
+        index: usize,
+        certificate: &SignedDocument,
+        epoch: u64,
+    ) -> Result<()> {
+        self.extend_lease(index, certificate, Some(epoch))
+    }
+    fn extend_lease(
+        &self,
+        index: usize,
+        certificate: &SignedDocument,
+        registered: Option<u64>,
+    ) -> Result<()> {
         let controller = self
             .controllers
             .get(index)
             .ok_or_else(|| anyhow::anyhow!("unknown controller"))?;
         ensure!(
-            self.accepting_for(index),
+            self.live() && controller.admission.accepting(),
             "quarantined worker cannot be renewed"
         );
         let cert: AdmissionCertificate = axiom_pool_protocol::verify(
@@ -257,9 +338,17 @@ impl Core {
         // Renewal cannot silently change capacity while permits are in use.
         // Independently verified concurrent clients can renew the same boot.
         // A shorter lease must never truncate an already accepted longer one.
-        controller
-            .expires
-            .fetch_max(cert.expires_at, Ordering::AcqRel);
+        let mut lease = controller.lease();
+        ensure!(
+            match lease.standing {
+                Standing::Open => true,
+                Standing::Suspended(_) => registered == Some(lease.epoch),
+                Standing::Quarantined => false,
+            },
+            "quarantined worker cannot be renewed"
+        );
+        lease.standing = Standing::Open;
+        lease.expires = lease.expires.max(cert.expires_at);
         Ok(())
     }
     pub fn controller_count(&self) -> usize {
@@ -270,17 +359,38 @@ impl Core {
     pub fn live(&self) -> bool {
         self.healthy.load(Ordering::Acquire)
     }
-    /// Whether this specific controller is unquarantined and its local receipt
-    /// outbox can accept work. Lease expiry alone is readiness, not quarantine.
+    /// Whether this specific controller is open and its local receipt outbox
+    /// can accept work. Lease expiry alone is readiness, not a closure.
     pub fn accepting_for(&self, index: usize) -> bool {
-        self.healthy.load(Ordering::Acquire)
+        self.live()
             && self
                 .controllers
                 .get(index)
-                .is_some_and(|c| c.healthy.load(Ordering::Acquire) && c.admission.accepting())
+                .is_some_and(|c| c.lease().open() && c.admission.accepting())
     }
-    /// At least one configured controller is unquarantined and its local
-    /// receipt outbox can still accept new claims.
+    /// Whether a registration could give this controller a usable lease.
+    pub fn registrable(&self, index: usize) -> bool {
+        self.live()
+            && self.controllers.get(index).is_some_and(|c| {
+                !matches!(c.lease().standing, Standing::Quarantined) && c.admission.accepting()
+            })
+    }
+    /// Whether this boot can still serve, now or after registering again. A
+    /// boot that cannot win back any controller stops being worth keeping.
+    pub fn serviceable(&self) -> bool {
+        self.live()
+            && self.controllers.iter().any(|c| {
+                let standing = c.lease().standing;
+                c.admission.accepting()
+                    && match standing {
+                        Standing::Open => true,
+                        Standing::Suspended(since) => since.elapsed() < RECOVERY_WINDOW,
+                        Standing::Quarantined => false,
+                    }
+            })
+    }
+    /// At least one configured controller is open and its local receipt outbox
+    /// can still accept new claims.
     pub fn accepting(&self) -> bool {
         (0..self.controllers.len()).any(|index| self.accepting_for(index))
     }
@@ -294,20 +404,27 @@ impl Core {
             && self.authorized_for(index)
     }
     fn authorized_for(&self, index: usize) -> bool {
-        self.healthy.load(Ordering::Acquire)
+        self.live()
             && self.controllers.get(index).is_some_and(|c| {
-                c.healthy.load(Ordering::Acquire)
-                    && c.expires.load(Ordering::Acquire) > crate::now()
+                let lease = c.lease();
+                lease.open() && lease.expires > crate::now()
             })
+    }
+    /// Whether work accepted at `epoch` may continue. A controller that was
+    /// closed and reopened does not revive the work it stopped.
+    fn authorized_since(&self, index: usize, epoch: u64) -> bool {
+        self.authorized_for(index) && self.controller_epoch(index) == epoch
+    }
+    /// Read this before starting a registration; see [`Self::register_controller`].
+    pub fn controller_epoch(&self, index: usize) -> u64 {
+        self.controllers.get(index).map_or(0, |c| c.lease().epoch)
     }
     /// The primary controller's lease expiry.
     pub fn admission_expires_at(&self) -> u64 {
         self.controller_expires_at(0)
     }
     pub fn controller_expires_at(&self, index: usize) -> u64 {
-        self.controllers
-            .get(index)
-            .map_or(0, |c| c.expires.load(Ordering::Acquire))
+        self.controllers.get(index).map_or(0, |c| c.lease().expires)
     }
     /// Close new dispatch while existing work finishes under its original lease.
     pub fn drain(&self) {
@@ -317,11 +434,56 @@ impl Core {
     pub fn quarantine(&self) {
         self.healthy.store(false, Ordering::Release);
     }
-    /// Stop accepting grants from one controller after an uncertain claim or
-    /// settlement on its ledger. Other controllers are unaffected.
+    /// Stop one controller for the rest of this boot. Others are unaffected.
     pub fn quarantine_controller(&self, index: usize) {
         if let Some(controller) = self.controllers.get(index) {
-            controller.healthy.store(false, Ordering::Release);
+            controller.lease().close(Standing::Quarantined);
+        }
+    }
+    /// Drop the lease of a controller that denied this worker. `epoch` is the
+    /// one the denied work was accepted at: a late denial of work that is
+    /// already void says nothing about a newer registration.
+    pub fn suspend_controller(&self, index: usize, epoch: u64) {
+        if let Some(controller) = self.controllers.get(index) {
+            let mut lease = controller.lease();
+            if lease.open() && lease.epoch == epoch {
+                lease.close(Standing::Suspended(Instant::now()));
+                drop(lease);
+                controller.suspended.notify_one();
+            }
+        }
+    }
+    /// Resolves once this controller has been suspended.
+    pub async fn controller_suspended(&self, index: usize) {
+        match self.controllers.get(index) {
+            Some(controller) => controller.suspended.notified().await,
+            None => std::future::pending().await,
+        }
+    }
+    /// Report an attempt that ended without a bill. An unanswered report is
+    /// repeated in the background, because it says nothing about this worker.
+    async fn report_failed(
+        self: Arc<Self>,
+        index: usize,
+        epoch: u64,
+        grant: Grant,
+        status: &'static str,
+    ) {
+        let admission = self.controllers[index].admission.clone();
+        match admission.failed(&grant, status).await {
+            Ok(()) => {}
+            Err(error) if error.is::<ControllerUnavailable>() => {
+                tokio::spawn(async move {
+                    for pause in REPORT_RETRIES {
+                        tokio::time::sleep(pause).await;
+                        match admission.failed(&grant, status).await {
+                            Err(error) if error.is::<ControllerUnavailable>() => {}
+                            _ => return,
+                        }
+                    }
+                });
+            }
+            Err(_) => self.suspend_controller(index, epoch),
         }
     }
     /// The configured controller whose key signed this grant and whose
@@ -374,6 +536,7 @@ impl Core {
         );
         let doc: SignedDocument = strict::decode(envelope.grant.as_bytes())?;
         let (controller, grant) = self.verify_grant(&doc)?;
+        let epoch = self.controller_epoch(controller);
         ensure!(self.ready_for(controller), "worker unavailable");
         ensure!(
             raw.len() as u64 <= grant.binding.limits.input_bytes,
@@ -422,6 +585,7 @@ impl Core {
                 };
                 return Ok(Prepared {
                     controller,
+                    epoch,
                     grant,
                     exact_binding: payload.binding,
                     input: payload.input,
@@ -457,6 +621,7 @@ impl Core {
         };
         Ok(Prepared {
             controller,
+            epoch,
             grant,
             exact_binding: payload.binding,
             input: payload.input,
@@ -513,18 +678,10 @@ impl Core {
             run.grant.binding.account.clone(),
             run.grant.binding.attempt_id.clone(),
         );
-        async fn wait_queue_status(
-            task: Option<&mut tokio::task::JoinHandle<Result<()>>>,
-        ) -> Result<()> {
-            match task {
-                Some(handle) => match handle.await {
-                    Ok(result) => result,
-                    Err(error) => Err(error.into()),
-                },
-                None => std::future::pending().await,
-            }
-        }
-        let mut queue_status_task: Option<tokio::task::JoinHandle<Result<()>>> = None;
+        // Every use of the deadline shares this instant. Whole seconds would let
+        // one timer fire most of a second after another.
+        let deadline_at = instant_at(run.grant.binding.limits.deadline);
+        let mut queue_status = JoinSet::new();
         let acquired: Result<()> = async {
             let Some(ticket) = run.ticket.as_mut() else {
                 anyhow::bail!("WORKER_BUSY");
@@ -544,50 +701,29 @@ impl Core {
                 let notified = owner.changed.notified();
                 tokio::pin!(notified);
                 notified.as_mut().enable();
-                ensure!(self.ready_for(index) && admission.accepting()
+                ensure!(self.ready_for(index) && self.authorized_since(index, run.epoch)
                     && crate::now() < run.grant.binding.limits.deadline, "worker unavailable");
                 if ticket.try_start() { break; }
-                if queue_status_task.is_none() {
-                    let poll_admission = admission.clone();
-                    let poll_grant = run.grant.clone();
-                    queue_status_task = Some(tokio::spawn(async move {
+                if queue_status.is_empty() {
+                    let (admission, grant) = (admission.clone(), run.grant.clone());
+                    queue_status.spawn(async move {
                         tokio::time::sleep(Duration::from_secs(2)).await;
-                        loop {
-                            match tokio::time::timeout(
-                                Duration::from_secs(5),
-                                poll_admission.cancelled(&poll_grant),
-                            )
-                            .await
-                            {
-                                Ok(Ok(true)) => return Ok::<(), anyhow::Error>(()),
-                                Ok(Ok(false)) | Err(_) => {}
-                                Ok(Err(error))
-                                    if error.is::<crate::admission::ControllerPollUnavailable>() => {}
-                                Ok(Err(error)) => return Err(error),
-                            }
-                            ensure!(
-                                crate::now() < poll_grant.binding.limits.deadline,
-                                "status polling expired"
-                            );
-                            tokio::time::sleep(Duration::from_secs(2)).await;
-                        }
-                    }));
+                        watch_attempt(admission, grant, deadline_at).await
+                    });
                 }
                 tokio::select! {
                     biased;
                     _=sink.closed()=>anyhow::bail!("subscriber closed"),
                     _=run.cancellation.cancelled()=>anyhow::bail!("cancelled"),
                     _=&mut queue_deadline=>anyhow::bail!("QUEUE_TIMEOUT"),
-                    status=wait_queue_status(queue_status_task.as_mut())=> {
-                        queue_status_task = None;
-                        match status {
-                            Ok(()) => anyhow::bail!("CANCELLED"),
-                            Err(_) => {
-                                self.quarantine_controller(index);
-                                anyhow::bail!("worker unavailable");
-                            }
+                    Some(end)=queue_status.join_next()=> match end.unwrap_or(AttemptEnd::AuthorityLost) {
+                        AttemptEnd::Cancelled => anyhow::bail!("CANCELLED"),
+                        AttemptEnd::Expired => anyhow::bail!("QUEUE_TIMEOUT"),
+                        AttemptEnd::AuthorityLost => {
+                            self.suspend_controller(index, run.epoch);
+                            anyhow::bail!("worker unavailable");
                         }
-                    }
+                    },
                     _=notified=>{},
                     _=heartbeat.tick()=> {
                         send(&mut run.reply,&mut transcript,&mut prefix,&sink,"heartbeat",json!({"provisional":true})).await?;
@@ -598,17 +734,20 @@ impl Core {
             // Queued requests are never claimed or billed. Claim only after
             // all resources are owned, immediately before engine dispatch.
             if let Err(error) = admission.claim(&run.grant, &run.proof_jti, &run.wire_hash, &run.job.engine_id).await {
-                if !error.is::<crate::admission::ClaimRefused>() {
-                    self.quarantine_controller(index);
+                if error.is::<ControllerUnavailable>() {
+                    // The controller may have recorded this claim, but the job
+                    // never reaches the engine. Say so instead of closing the
+                    // controller, which would stop every other job it owns.
+                    tokio::spawn(self.clone().report_failed(
+                        index, run.epoch, run.grant.clone(), "failed"));
+                } else if !error.is::<AttemptRefused>() {
+                    self.suspend_controller(index, run.epoch);
                 }
                 return Err(error);
             }
             Ok(())
         }.await;
-        if let Some(task) = queue_status_task {
-            task.abort();
-            let _ = task.await;
-        }
+        drop(queue_status);
         if let Err(error) = acquired {
             let code = error.to_string();
             if matches!(code.as_str(), "WORKER_BUSY" | "QUEUE_TIMEOUT") {
@@ -652,13 +791,7 @@ impl Core {
                 .run_with_cancel(&job, input, events, task_cancel)
                 .await
         });
-        let deadline = tokio::time::sleep(Duration::from_secs(
-            run.grant
-                .binding
-                .limits
-                .deadline
-                .saturating_sub(crate::now()),
-        ));
+        let deadline = tokio::time::sleep_until(deadline_at);
         tokio::pin!(deadline);
         let image_job = run.grant.binding.operation == Operation::Image;
         let video_job = run.grant.binding.operation == Operation::Video;
@@ -666,33 +799,14 @@ impl Core {
         let mut media_sent = false;
         let mut poll = tokio::time::interval(Duration::from_secs(if image_job { 1 } else { 2 }));
         poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let poll_admission = admission.clone();
-        let poll_grant = run.grant.clone();
         // Network waits must never hold up encrypted events, deadlines or local
-        // lease checks. Retry only observational transport failures. A definitive
-        // denial/expired authorization still fails closed.
-        let mut status_task = tokio::spawn(async move {
-            loop {
-                match tokio::time::timeout(
-                    Duration::from_secs(5),
-                    poll_admission.cancelled(&poll_grant),
-                )
-                .await
-                {
-                    Ok(Ok(true)) => return Ok::<(), anyhow::Error>(()),
-                    Ok(Ok(false)) | Err(_) => {}
-                    Ok(Err(error)) if error.is::<crate::admission::ControllerPollUnavailable>() => {
-                    }
-                    Ok(Err(error)) => return Err(error),
-                }
-                ensure!(
-                    crate::now() < poll_grant.binding.limits.deadline,
-                    "status polling expired"
-                );
-                tokio::time::sleep(Duration::from_secs(2)).await;
-            }
-        });
-        let mut status_active = true;
+        // lease checks.
+        let mut status = JoinSet::new();
+        status.spawn(watch_attempt(
+            admission.clone(),
+            run.grant.clone(),
+            deadline_at,
+        ));
         let mut heartbeat = tokio::time::Instant::now();
         let mut engine_done = false;
         let mut engine_joined = false;
@@ -700,6 +814,8 @@ impl Core {
         let mut authorization_lost = false;
         let mut chat_cancelled = false;
         let mut chat_request_error = false;
+        let mut media_expired = false;
+        let mut error_sent = false;
         let detach_now = |detached: &mut bool| {
             *detached = true;
             if chat_job {
@@ -718,19 +834,31 @@ impl Core {
                         if chat_job {
                             chat_request_error = true;
                             engine_cancel.cancel();
+                        } else {
+                            media_expired = true;
                         }
                         anyhow::bail!("deadline");
                     },
-                    status=&mut status_task,if status_active=> {
-                        status_active=false;
-                        if !matches!(status, Ok(Ok(()))) {
-                            self.quarantine_controller(index);
-                            authorization_lost=true;
+                    Some(end)=status.join_next()=> {
+                        match end.unwrap_or(AttemptEnd::AuthorityLost) {
+                            // The deadline branch ends the job at the same instant.
+                            AttemptEnd::Expired => continue,
+                            AttemptEnd::Cancelled => {
+                                // The controller authenticated cancellation/revocation
+                                // for this attempt. A closed stream alone never triggers it.
+                                if image_job || video_job {
+                                    engine_cancel.cancel();
+                                }
+                            }
+                            AttemptEnd::AuthorityLost => {
+                                self.suspend_controller(index, run.epoch);
+                                authorization_lost=true;
+                            }
                         }
                         detach_now(&mut detached);
                     },
                     _=poll.tick()=> {
-                        if !self.authorized_for(index) {
+                        if !self.authorized_since(index, run.epoch) {
                             authorization_lost=true;
                             detach_now(&mut detached);
                         }
@@ -751,7 +879,7 @@ impl Core {
                     },
                     event=receiver.recv(),if !ended=> {
                         if let Some(event)=event {
-                            if !self.authorized_for(index) {
+                            if !self.authorized_since(index, run.epoch) {
                                 authorization_lost=true;
                                 detach_now(&mut detached);
                             }
@@ -846,7 +974,7 @@ impl Core {
                                     }
                                     use base64::{Engine as _,engine::general_purpose::STANDARD};
                                     for (index,chunk) in bytes.chunks(chunk_size).enumerate() {
-                                        if detached { break; }
+                                        if detached || Instant::now() >= deadline_at { break; }
                                         let chunk=ImageChunk{artifact_id:id.clone(),index:index as u64,bytes_base64:STANDARD.encode(chunk)};
                                         if !detached && !send(&mut run.reply,&mut transcript,&mut prefix,&sink,chunk_kind,serde_json::to_value(chunk)?).await? {
                                             detach_now(&mut detached);
@@ -861,9 +989,7 @@ impl Core {
                         let result=result?;
                         match &result {
                             Ok(_) => {}
-                            Err(err) if err.is::<crate::engine::DrainedRenderError>() => {
-                                engine_done=true;
-                            }
+                            Err(err) if confirms_idle_engine(err) => engine_done=true,
                             Err(err) if chat_job && err.is::<crate::engine::ChatCancelled>() => {
                                 chat_cancelled=true;
                             }
@@ -882,15 +1008,46 @@ impl Core {
                     },
                 }
             };
-            ensure!(!authorization_lost && self.authorized_for(index) && crate::now()<run.grant.binding.limits.deadline,"completion expired");
+            ensure!(!authorization_lost && self.authorized_since(index, run.epoch) && crate::now()<run.grant.binding.limits.deadline,"completion expired");
             run.grant.charge(&result.usage)?;
             Ok(result)
         }.await;
-        drop(receiver);
-        if status_active {
-            status_task.abort();
-            let _ = status_task.await;
+        // A valid chat delta can exceed the encoded frame budget after JSON
+        // escaping. Drain it like an output limit. A closed sink instead takes
+        // the detached path, and integrity failures still quarantine the lane.
+        if chat_job
+            && result
+                .as_ref()
+                .is_err_and(|e| e.is::<axiom_pool_protocol::frames::FrameLimit>())
+        {
+            chat_request_error = true;
+            engine_cancel.cancel();
         }
+        drop(status);
+        if media_expired && !engine_joined {
+            // The client need not wait for the engine to stop.
+            error_sent = true;
+            let notice = send(
+                &mut run.reply,
+                &mut transcript,
+                &mut prefix,
+                &sink,
+                "error",
+                json!({"code":"WORKER_EXECUTION_INCOMPLETE"}),
+            );
+            let (_, ended) = tokio::join!(
+                notice,
+                tokio::time::timeout(
+                    MEDIA_STOP_WAIT,
+                    confirm_media_end(&mut task, &mut receiver, &engine_cancel),
+                )
+            );
+            if let Ok(confirmed) = ended {
+                engine_joined = true;
+                engine_done = confirmed;
+            }
+        }
+        drop(receiver);
         if chat_job && !engine_joined && (chat_request_error || detached) {
             engine_cancel.cancel();
             match tokio::time::timeout(Duration::from_secs(5), &mut task).await {
@@ -944,9 +1101,9 @@ impl Core {
             // Keep the original resources/namespace until the engine has
             // actually joined. A dropped customer cannot free GPU capacity
             // early or make another customer's healthy work restart.
-            if admission.failed(&run.grant, "failed").await.is_err() {
-                self.quarantine_controller(index);
-            }
+            self.clone()
+                .report_failed(index, run.epoch, run.grant.clone(), "failed")
+                .await;
             self.active.lock().await.remove(&active_key);
             return Ok(());
         }
@@ -1014,30 +1171,64 @@ impl Core {
                 } else if accounting_failed {
                     self.quarantine_controller(index);
                 }
-                let _ = admission
-                    .failed(
-                        &run.grant,
-                        if engine_done && !accounting_failed {
-                            "failed"
-                        } else {
-                            "unknown"
-                        },
+                let status = if engine_done && !accounting_failed {
+                    "failed"
+                } else {
+                    "unknown"
+                };
+                self.clone()
+                    .report_failed(index, run.epoch, run.grant.clone(), status)
+                    .await;
+                if !error_sent {
+                    let _ = send(
+                        &mut run.reply,
+                        &mut transcript,
+                        &mut prefix,
+                        &sink,
+                        "error",
+                        json!({"code":"WORKER_EXECUTION_INCOMPLETE"}),
                     )
                     .await;
-                let _ = send(
-                    &mut run.reply,
-                    &mut transcript,
-                    &mut prefix,
-                    &sink,
-                    "error",
-                    json!({"code":"WORKER_EXECUTION_INCOMPLETE"}),
-                )
-                .await;
+                }
             }
         }
         self.active.lock().await.remove(&active_key);
         Ok(())
     }
+}
+/// Whether a failed media job is known to have left its engine idle.
+fn confirms_idle_engine(error: &anyhow::Error) -> bool {
+    error.is::<crate::engine::DrainedRenderError>() || error.is::<crate::engine::EngineRefused>()
+}
+/// Wait until a media engine has ended a job that passed its deadline, and
+/// return whether it is known to be idle. A job that finished in time only
+/// needs to be joined. The engine may still report progress, so keep reading.
+async fn confirm_media_end(
+    task: &mut tokio::task::JoinHandle<Result<Completed>>,
+    events: &mut mpsc::Receiver<Event>,
+    cancel: &CancellationToken,
+) -> bool {
+    if !task.is_finished() {
+        cancel.cancel();
+    }
+    let mut open = true;
+    loop {
+        tokio::select! {
+            result = &mut *task => return match result {
+                Ok(Ok(_)) => true,
+                Ok(Err(error)) => confirms_idle_engine(&error),
+                Err(_) => false,
+            },
+            event = events.recv(), if open => open = event.is_some(),
+        }
+    }
+}
+/// The moment a Unix time in whole seconds is reached, or now if it has passed.
+fn instant_at(unix_seconds: u64) -> Instant {
+    let at = std::time::UNIX_EPOCH + Duration::from_secs(unix_seconds);
+    Instant::now()
+        + at.duration_since(std::time::SystemTime::now())
+            .unwrap_or_default()
 }
 pub(crate) fn validate_certificate(
     cert: &AdmissionCertificate,
@@ -1057,6 +1248,7 @@ pub(crate) fn validate_certificate(
 }
 struct Prepared {
     controller: usize,
+    epoch: u64,
     grant: Grant,
     exact_binding: String,
     input: Input,
@@ -1080,12 +1272,21 @@ pub fn router(core: Arc<Core>) -> Router {
         .layer(tower::limit::ConcurrencyLimitLayer::new(64))
         .with_state(core)
 }
-async fn health(State(core): State<Arc<Core>>) -> StatusCode {
-    if core.ready_for(0) && core.live() {
+async fn health(State(core): State<Arc<Core>>) -> Response {
+    health_report(core.ready_for(0) && core.live(), Some(&core))
+}
+/// The status code answers the check itself. The body names the lanes that stay
+/// closed until the next boot, which the status alone does not show.
+pub(crate) fn health_report(healthy: bool, core: Option<&Core>) -> Response {
+    let status = if healthy {
         StatusCode::OK
     } else {
         StatusCode::SERVICE_UNAVAILABLE
-    }
+    };
+    let closed = core
+        .map(|core| core.capacity.closed_lanes())
+        .unwrap_or_default();
+    (status, axum::Json(json!({"closed_lanes": closed}))).into_response()
 }
 async fn exchange(
     State(core): State<Arc<Core>>,

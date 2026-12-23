@@ -13,6 +13,7 @@ RANGE_BYTES = 64 * 1024**2
 PARALLEL_THRESHOLD = 128 * 1024**2
 RANGE_WORKERS = 12
 RANGE_RETRIES = 6
+RANGE_SECONDS = 300
 
 
 def validate_public_https_url(url):
@@ -107,54 +108,67 @@ async def download(http, url, path, item):
 
     first_end = min(RANGE_BYTES, size) - 1
     parallel = size >= PARALLEL_THRESHOLD
-    resolved = url
+    target = {'url': url}
+
+    async def copy_part(output, start, end):
+        for attempt in range(RANGE_RETRIES):
+            current_url = target['url']
+            whole = False
+            try:
+                async with asyncio.timeout(RANGE_SECONDS) as limit:
+                    async with http.stream('GET', current_url, headers=headers(start, end)) as response:
+                        if start == 0 and response.status_code == 200:
+                            # This source ignores ranges. The caller bounds the
+                            # complete transfer and rotates sources if it fails.
+                            whole = True
+                            limit.reschedule(None)
+                            output.seek(0)
+                            output.truncate()
+                            await _copy_whole(response, output, item)
+                            return True
+                        await _copy_range(response, output, start, end, size)
+                        # Reuse the resolved CDN URL to avoid repeating hub 302
+                        # redirects on every range. Final bytes are still
+                        # authenticated against item['sha256'] before publication.
+                        if current_url == url:
+                            refreshed = _safe_redirect_url(response.url)
+                            if refreshed:
+                                target['url'] = refreshed
+                return False
+            except _RangeHttpError as error:
+                # A signed CDN redirect URL may expire mid-download; fall
+                # back to the pinned origin URL so the next attempt refreshes it.
+                if error.status_code in (401, 403, 404, 410) and current_url != url:
+                    target['url'] = url
+                    if attempt < RANGE_RETRIES - 1:
+                        continue
+                if attempt == RANGE_RETRIES - 1:
+                    raise
+                await asyncio.sleep(_retry_delay(attempt, error.retry_after))
+            except (OSError, ValueError, httpx.HTTPError, TimeoutError):
+                if current_url != url and attempt >= 1:
+                    target['url'] = url
+                if whole or attempt == RANGE_RETRIES - 1:
+                    raise
+                await asyncio.sleep(_retry_delay(attempt))
+
     with path.open('xb') as output:
-        async with http.stream('GET', url, headers=headers(0, first_end) if parallel else {}) as response:
-            if not parallel or response.status_code == 200:
+        if not parallel:
+            async with http.stream('GET', url) as response:
                 await _copy_whole(response, output, item)
-                return
-            await _copy_range(response, output, 0, first_end, size)
-            # Reuse the resolved CDN URL across subsequent ranges to avoid
-            # repeating hub 302 redirects on every chunk. Final bytes are still
-            # authenticated against item['sha256'] before publication.
-            resolved = _safe_redirect_url(response.url) or url
+            return
+        if await copy_part(output, 0, first_end):
+            return
 
     # Each task owns its file offset. Cancellation joins every writer before
     # callers discard this temporary file or retry a different pinned source.
     starts = iter(range(first_end + 1, size, RANGE_BYTES))
-    target = {'url': resolved}
 
     async def worker():
         with path.open('r+b') as output:
             for start in starts:
-                end = min(start + RANGE_BYTES, size) - 1
-                for attempt in range(RANGE_RETRIES):
-                    current_url = target['url']
-                    try:
-                        async with asyncio.timeout(300):
-                            async with http.stream('GET', current_url, headers=headers(start, end)) as response:
-                                await _copy_range(response, output, start, end, size)
-                                if current_url == url:
-                                    refreshed = _safe_redirect_url(response.url)
-                                    if refreshed:
-                                        target['url'] = refreshed
-                        break
-                    except _RangeHttpError as error:
-                        # A signed CDN redirect URL may expire mid-download; fall
-                        # back to the pinned origin URL so the next attempt refreshes it.
-                        if error.status_code in (401, 403, 404, 410) and current_url != url:
-                            target['url'] = url
-                            if attempt < RANGE_RETRIES - 1:
-                                continue
-                        if attempt == RANGE_RETRIES - 1:
-                            raise
-                        await asyncio.sleep(_retry_delay(attempt, error.retry_after))
-                    except (OSError, ValueError, httpx.HTTPError, TimeoutError):
-                        if current_url != url and attempt >= 1:
-                            target['url'] = url
-                        if attempt == RANGE_RETRIES - 1:
-                            raise
-                        await asyncio.sleep(_retry_delay(attempt))
+                await copy_part(output, start, min(start + RANGE_BYTES, size) - 1)
+
     try:
         async with asyncio.TaskGroup() as group:
             for _ in range(min(RANGE_WORKERS, (size - 1) // RANGE_BYTES)):

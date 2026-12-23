@@ -51,45 +51,151 @@ def tls_context(origin, state):
     return context
 
 
+WORKER = 'http://127.0.0.1:8005'
+EXCHANGE_LIMIT = 288 * 1024**2
+BODY_LIMITS = {
+    '/v1/exchange': EXCHANGE_LIMIT,
+    '/v1/attestation': 1024,
+    '/v1/admission': 16 * 1024,
+    '/v1/maintenance': 16 * 1024,
+    '/v1/control': 64 * 1024,
+}
+STATUS_PATHS = {'/healthz', '/livez', '/bootstrap/healthz'}
+
+# A connection that sends no complete request is closed after this time. It also
+# closes idle connections: clients drop theirs after 90 seconds, so they never
+# send a request on one that is being closed here.
+HEADER_SECONDS = 120
+# The small bodies must arrive completely within this time.
+CONTROL_BODY_SECONDS = 15
+# An exchange upload may be slow, but it has to keep moving. The worker refuses
+# a request whose proof is older than 120 seconds, so a later end is useless.
+UPLOAD_IDLE_SECONDS = 30
+UPLOAD_SECONDS = 150
+# A client that takes no data for this long loses its connection.
+WRITE_SECONDS = 60
+# Reads on after an early refusal, so that the client still receives it.
+LINGER_SECONDS = 10
+CHUNK_BYTES = 64 * 1024
+CONTROL_RESPONSE_LIMIT = 8 * 1024**2
+EXCHANGE_RESPONSE_LIMIT = 128 * 1024**2
+
+
+async def relay_body(request, limit):
+    exchange = request.path == '/v1/exchange'
+    idle, seconds = (UPLOAD_IDLE_SECONDS, UPLOAD_SECONDS) if exchange else (CONTROL_BODY_SECONDS,) * 2
+    loop = asyncio.get_running_loop()
+    until = loop.time() + seconds
+    chunks = aiter(request.content.iter_chunked(CHUNK_BYTES))
+    total = 0
+    while True:
+        try:
+            async with asyncio.timeout_at(min(until, loop.time() + idle)):
+                chunk = await anext(chunks, None)
+        except TimeoutError:
+            # Clients recognize an expired upload by the worker's own refusal.
+            error = (web.HTTPForbidden(text='pool request rejected') if exchange and loop.time() >= until
+                     else web.HTTPRequestTimeout())
+            error.force_close()
+            raise error from None
+        if chunk is None:
+            return
+        total += len(chunk)
+        if total > limit:
+            raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=total)
+        yield chunk
+
+
+async def deliver(request, step):
+    """Finish one write, or drop a client that stopped reading."""
+    try:
+        async with asyncio.timeout(WRITE_SECONDS):
+            await step
+    except TimeoutError:
+        if request.transport is not None:
+            request.transport.abort()
+        raise ConnectionResetError('client stopped reading') from None
+
+
+def response_headers(upstream):
+    headers = {'cache-control':'no-store'}
+    for name in ('content-type','axiom-pool-response-nonce'):
+        if name in upstream.headers: headers[name]=upstream.headers[name]
+    return headers
+
+
 async def relay(request):
     # The TLS certificate is itself CPU-bound. Public evidence is fetched
     # before trusting this certificate; inference uses the attested pin.
-    allowed = {'/v1/attestation','/v1/admission','/v1/exchange','/v1/control','/v1/maintenance','/healthz','/bootstrap/healthz','/livez'}
-    if request.path not in allowed or request.query_string:
+    if request.path not in STATUS_PATHS and request.path not in BODY_LIMITS or request.query_string:
         raise web.HTTPNotFound()
     if request.method not in ('GET','POST'):
         raise web.HTTPMethodNotAllowed(request.method,['GET','POST'])
-    body = await request.read()
-    http = request.app['http']
+    limit = BODY_LIMITS.get(request.path, 0)
+    if request.content_length is not None and request.content_length > limit:
+        raise web.HTTPRequestEntityTooLarge(max_size=limit, actual_size=request.content_length)
+    if request.path != '/v1/exchange':
+        return await relay_control(request, limit)
+    body = relay_body(request, limit)
     raw_content_type = request.headers.get('content-type', '').split(';', 1)[0].strip().lower()
     content_type = (
         'application/octet-stream'
-        if request.path == '/v1/exchange' and raw_content_type == 'application/octet-stream'
+        if raw_content_type == 'application/octet-stream'
         else 'application/json'
     )
-    async with http.stream(request.method,'http://127.0.0.1:8005'+request.path,content=body,
+    async with request.app['http'].stream(request.method,WORKER+request.path,content=body,
             headers={'content-type':content_type}) as upstream:
-        headers = {'cache-control':'no-store'}
-        for name in ('content-type','axiom-pool-response-nonce'):
-            if name in upstream.headers: headers[name]=upstream.headers[name]
-        response = web.StreamResponse(status=upstream.status_code,headers=headers)
-        await response.prepare(request)
+        response = web.StreamResponse(status=upstream.status_code,headers=response_headers(upstream))
+        await deliver(request, response.prepare(request))
         total=0
         async for chunk in upstream.aiter_bytes():
             total+=len(chunk)
-            require(total<=128*1024*1024,'ciphertext response limit')
-            await response.write(chunk)
-        await response.write_eof()
+            require(total<=EXCHANGE_RESPONSE_LIMIT,'ciphertext response limit')
+            await deliver(request, response.write(chunk))
+        await deliver(request, response.write_eof())
         return response
+
+
+async def relay_control(request, limit):
+    # Only the worker's own time counts against a slot. Neither a slow body nor
+    # a slow reader may keep others from evidence, admission or status checks.
+    body = b''.join([chunk async for chunk in relay_body(request, limit)])
+    slots = request.app['status_slots' if request.path in STATUS_PATHS else 'control_slots']
+    if slots.locked(): raise web.HTTPTooManyRequests()
+    async with slots:
+        async with request.app['http'].stream(request.method,WORKER+request.path,content=body,
+                headers={'content-type':'application/json'}) as upstream:
+            answer = bytearray()
+            async for chunk in upstream.aiter_bytes():
+                answer += chunk
+                require(len(answer)<=CONTROL_RESPONSE_LIMIT,'control response limit')
+    response = web.StreamResponse(status=upstream.status_code,headers=response_headers(upstream))
+    await deliver(request, response.prepare(request))
+    for start in range(0, len(answer), CHUNK_BYTES):
+        await deliver(request, response.write(answer[start:start + CHUNK_BYTES]))
+    await deliver(request, response.write_eof())
+    return response
 
 
 @web.middleware
 async def bounded_requests(request,handler):
-    # Keep evidence/admission/liveness responsive while inference is queued.
-    slots=request.app['exchange_slots' if request.path=='/v1/exchange' else 'control_slots']
+    # An exchange streams both ways, so it owns its slot from start to end.
+    if request.path!='/v1/exchange': return await handler(request)
+    slots=request.app['exchange_slots']
     if slots.locked(): raise web.HTTPTooManyRequests()
     async with slots:
         return await handler(request)
+
+
+def relay_runner(http):
+    app=web.Application(client_max_size=EXCHANGE_LIMIT,middlewares=[bounded_requests])
+    app['http']=http
+    app['exchange_slots']=asyncio.Semaphore(16)
+    app['control_slots']=asyncio.Semaphore(4)
+    app['status_slots']=asyncio.Semaphore(4)
+    app.router.add_route('*','/{path:.*}',relay)
+    return web.AppRunner(app,access_log=None,keepalive_timeout=HEADER_SECONDS,
+        lingering_time=LINGER_SECONDS)
 
 
 async def ready(children, endpoint, seconds):
@@ -109,7 +215,7 @@ ENGINE_HEALTH = {
     'image': 'http://127.0.0.1:8080/axiom/v1/health',
     'video': 'http://127.0.0.1:8081/axiom/v1/health',
 }
-WORKER_LIVE = 'http://127.0.0.1:8005/livez'
+WORKER_LIVE = WORKER + '/livez'
 GIB = 1024**3
 MEDIA_RUNTIME_RESERVE_GIB = 12
 
@@ -149,6 +255,33 @@ async def supervise(children, http, *, endpoints=None, interval=5, failures=3):
         failed=0 if okay else failed+1
         require(failed<failures,'private workload failed liveness')
         await asyncio.sleep(interval)
+
+
+def stop_children(children):
+    errors = []
+
+    def signal_group(child, action):
+        try:
+            os.killpg(child.pid, action)
+        except ProcessLookupError:
+            pass  # The process group has already exited.
+        except OSError as error:
+            errors.append(error)
+
+    # Descendants may still share a group after its leader exits.
+    for child in reversed(children):
+        signal_group(child, signal.SIGTERM)
+    for child in children:
+        try:
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                signal_group(child, signal.SIGKILL)
+                child.wait(timeout=10)
+        except (OSError, subprocess.SubprocessError) as error:
+            errors.append(error)
+    if errors:
+        raise ExceptionGroup('workload teardown failed', errors)
 
 
 async def run():
@@ -255,25 +388,18 @@ async def run():
                 print(f'Axiom boot: private {name} engine ready.',flush=True)
         start(['/usr/local/bin/axiom-worker','/run/axiom-release/worker.json','--direct'],
               {key:value for token in tokens.values() for key,value in token.items()})
-        await ready(children,'http://127.0.0.1:8005/bootstrap/healthz',180)
+        await ready(children,WORKER+'/bootstrap/healthz',180)
         http=httpx.AsyncClient(trust_env=False,follow_redirects=False,timeout=610)
-        app=web.Application(client_max_size=288*1024*1024,middlewares=[bounded_requests])
-        app['http']=http
-        app['exchange_slots']=asyncio.Semaphore(16)
-        app['control_slots']=asyncio.Semaphore(4)
-        app.router.add_route('*','/{path:.*}',relay)
-        runner=web.AppRunner(app,access_log=None)
+        runner=relay_runner(http)
         await runner.setup()
         await web.TCPSite(runner,'0.0.0.0',urlsplit(cfg['public_origin']).port or 443,ssl_context=context).start()
         print('Axiom boot: public evidence endpoint ready; operator admission required.',flush=True)
         await supervise(children,http,endpoints=[*(ENGINE_HEALTH[n] for n in names),WORKER_LIVE])
     finally:
-        if runner: await runner.cleanup()
-        for child in reversed(children):
-            if child.poll() is None: os.killpg(child.pid,signal.SIGTERM)
-        for child in children:
-            try: child.wait(timeout=10)
-            except subprocess.TimeoutExpired: os.killpg(child.pid,signal.SIGKILL); child.wait()
+        try:
+            if runner: await runner.cleanup()
+        finally:
+            stop_children(children)
 
 
 def main():

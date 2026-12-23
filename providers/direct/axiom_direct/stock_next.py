@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 
+from .boot_commit import restore_mounts
 from .strict import decode_json, hex_bytes, require
 
 
@@ -56,9 +57,7 @@ def main(control_path=Path('/run/axiom-release/boot-control.json'), host=Path('/
             mounted = True
         select_stock(host, control)
     finally:
-        if mounted:
-            subprocess.run(['/usr/bin/umount', str(host/'boot')], check=True)
-        subprocess.run(['/usr/bin/mount', '-o', 'remount,ro', str(host)], check=True)
+        restore_mounts(host, mounted)
 
 
 if __name__ == '__main__':

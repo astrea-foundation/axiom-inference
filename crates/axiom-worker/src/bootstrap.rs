@@ -103,6 +103,38 @@ mod provider_tests {
         })
     }
 
+    #[cfg(feature = "test-fixture")]
+    #[tokio::test(start_paused = true)]
+    async fn four_public_proofs_and_renewal_fit_the_scheduling_window() {
+        // Model each collection as long as the entire 14.3 s historical
+        // transport preparation sample. This is a queue test, not a GPU benchmark.
+        let fixture = axiom_pool_protocol::test_support::Fixture::new();
+        let collector = Collector::new(
+            fixture.worker,
+            fixture.worker_key,
+            serde_json::from_value(value()).unwrap(),
+        );
+        let duration = Duration::from_millis(14_300);
+        let start = tokio::time::Instant::now();
+        let mut jobs = Vec::new();
+        for _ in 0..5 {
+            let slots = collector.slots.clone();
+            jobs.push(tokio::spawn(async move {
+                let _permit = slots.acquire_owned().await.unwrap();
+                let wait = start.elapsed();
+                tokio::time::sleep(duration).await;
+                (wait, start.elapsed())
+            }));
+            tokio::task::yield_now().await;
+        }
+        for (i, job) in jobs.into_iter().enumerate() {
+            let (wait, total) = job.await.unwrap();
+            assert_eq!(wait, duration * (i as u32 / 2));
+            let seconds = if i == 4 { 90 } else { 70 };
+            assert!(total < Duration::from_secs(seconds));
+        }
+    }
+
     #[test]
     fn existing_configuration_defaults_to_tinfoil_and_unknown_providers_fail() {
         let default: Config = serde_json::from_value(value()).unwrap();

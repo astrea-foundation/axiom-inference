@@ -45,10 +45,10 @@ struct Ledger {
 #[async_trait]
 impl Admission for Ledger {
     async fn claim(&self, _: &Grant, _: &str, _: &str, _: &str) -> Result<()> {
-        // A transport failure is an uncertain claim, not a refusal.
+        // An untyped error means the controller denied this worker.
         ensure!(
             !self.fail_claim.load(Ordering::SeqCst),
-            "controller unreachable"
+            "controller denied this worker"
         );
         self.claims.fetch_add(1, Ordering::SeqCst);
         Ok(())
@@ -70,7 +70,7 @@ impl Admission for Ledger {
             "worker admission expired"
         );
         if self.fail_status.load(Ordering::SeqCst) {
-            return Err(axiom_worker::admission::ControllerPollUnavailable.into());
+            return Err(axiom_worker::admission::ControllerUnavailable.into());
         }
         Ok(false)
     }
@@ -300,7 +300,7 @@ async fn an_unleased_controller_cannot_dispatch_while_the_primary_serves() {
 }
 
 #[tokio::test]
-async fn an_uncertain_claim_quarantines_only_its_own_controller() {
+async fn a_denied_claim_closes_only_its_own_controller() {
     let s = setup([7; 32], [21; 32], true);
     s.staging.fail_claim.store(true, Ordering::SeqCst);
     let (_, success) = exchange(&s.core, &signer([21; 32]), STAGING, "staging-account").await;
@@ -323,7 +323,7 @@ async fn an_uncertain_claim_quarantines_only_its_own_controller() {
 }
 
 #[tokio::test]
-async fn an_uncertain_primary_claim_isolates_its_ledger_and_preserves_healthy_boot() {
+async fn a_denied_primary_claim_isolates_its_ledger_and_preserves_healthy_boot() {
     let s = setup([7; 32], [21; 32], true);
     s.primary.fail_claim.store(true, Ordering::SeqCst);
     let (_, success) = exchange(&s.core, &signer([7; 32]), PRIMARY, "production-account").await;
@@ -444,9 +444,8 @@ async fn definitive_authorization_expiry_closes_its_controller_and_drains_withou
 }
 
 #[tokio::test]
-async fn quarantining_every_controller_closes_accepting_state_for_liveness_and_registration() {
-    // Single-controller production layout: quarantining controller 0 must mark
-    // the boot no longer accepting so /livez returns 503 and re-registration stops.
+async fn closing_every_controller_closes_accepting_state() {
+    // With a single controller, closing it leaves the boot accepting nothing.
     let f = signer([7; 32]);
     let ledger = Arc::new(Ledger::default());
     let single = Core::fixture_with_controllers(
@@ -465,7 +464,7 @@ async fn quarantining_every_controller_closes_accepting_state_for_liveness_and_r
     .unwrap();
     assert!(single.accepting() && single.accepting_for(0));
     ledger.fail_claim.store(true, Ordering::SeqCst);
-    let (_, success) = exchange(&single, &f, PRIMARY, "single-quarantine").await;
+    let (_, success) = exchange(&single, &f, PRIMARY, "single-controller").await;
     assert!(!success);
     assert!(single.live());
     assert!(!single.accepting_for(0));
@@ -482,12 +481,14 @@ async fn quarantining_every_controller_closes_accepting_state_for_liveness_and_r
 }
 
 #[tokio::test]
-async fn http_402_on_claim_is_treated_as_claim_refused_without_quarantining_controller() {
+async fn http_402_on_claim_refuses_the_attempt_without_closing_its_controller() {
     use axiom_worker::admission::HttpAdmission;
     use axum::{Router, routing::post};
 
     let calls = Arc::new(AtomicUsize::new(0));
     let route_calls = calls.clone();
+    let receipts = Arc::new(AtomicUsize::new(0));
+    let seen = receipts.clone();
     let app = Router::new()
         .route(
             "/api/v1/pool/internal/claim",
@@ -513,8 +514,11 @@ async fn http_402_on_claim_is_treated_as_claim_refused_without_quarantining_cont
             }),
         )
         .route(
-            "/api/v1/pool/internal/finish",
-            post(|| async { axum::Json(serde_json::json!({"accepted": true})) }),
+            "/api/v1/pool/internal/receipts",
+            post(move |axum::Json(_): axum::Json<SignedDocument>| {
+                seen.fetch_add(1, Ordering::SeqCst);
+                async { axum::Json(serde_json::json!({"accepted": true})) }
+            }),
         );
     use axum::response::IntoResponse as _;
 
@@ -561,12 +565,14 @@ async fn http_402_on_claim_is_treated_as_claim_refused_without_quarantining_cont
     // First request hits HTTP 402 on claim: must fail closed WITHOUT quarantining!
     let (_, first_ok) = exchange(&core, &f, PRIMARY, "broke-account").await;
     assert!(!first_ok);
+    assert_eq!(receipts.load(Ordering::SeqCst), 0);
     assert!(core.live() && core.accepting() && core.accepting_for(0) && core.ready_for(0));
 
     // Subsequent valid user immediately succeeds on the same boot!
     let (status, second_ok) = exchange(&core, &f, PRIMARY, "healthy-account").await;
     assert_eq!((status, second_ok), (StatusCode::OK, true));
-    assert!(calls.load(Ordering::SeqCst) >= 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(receipts.load(Ordering::SeqCst), 1);
 
     server.abort();
     let _ = std::fs::remove_dir_all(&dir);

@@ -6,8 +6,11 @@ use axiom_pool_protocol::{
 };
 use futures_util::StreamExt;
 use serde_json::{Value, json};
-use std::{collections::BTreeSet, sync::Arc, time::Duration};
-use tokio::sync::{Mutex, mpsc};
+use std::{
+    sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
+};
+use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use zeroize::Zeroizing;
 
@@ -85,7 +88,7 @@ fn chat_messages(messages: &[axiom_pool_protocol::types::Message]) -> Vec<Value>
 }
 fn chat_template(effort: &str) -> Result<Value> {
     ensure!(
-        ["medium", "none"].contains(&effort),
+        axiom_pool_protocol::types::REASONING_EFFORTS.contains(&effort),
         "unsupported reasoning template"
     );
     if effort == "none" {
@@ -175,6 +178,74 @@ pub trait Engine: Send + Sync {
         self.run(job, input, events).await
     }
 }
+// Each image future owns its ID through drain. Reopening an engine starts a
+// fresh 192-bit namespace, and no completion or cancellation recycles a suffix.
+struct ImageIds {
+    namespace: [u8; 24],
+    sequence: AtomicU64,
+}
+impl ImageIds {
+    fn new() -> Self {
+        Self {
+            namespace: rand::random(),
+            sequence: AtomicU64::new(0),
+        }
+    }
+    fn next(&self) -> Result<String> {
+        let n = self
+            .sequence
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+            .map_err(|_| anyhow::anyhow!("image job sequence exhausted"))?;
+        Ok(format!("{}{:016x}", hex::encode(self.namespace), n))
+    }
+}
+
+#[cfg(test)]
+mod image_id_tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_image_ids_have_constant_storage_and_never_wrap() {
+        let ids = ImageIds::new();
+        let all = std::thread::scope(|scope| {
+            let tasks: Vec<_> = (0..8)
+                .map(|_| scope.spawn(|| (0..8200).map(|_| ids.next().unwrap()).collect::<Vec<_>>()))
+                .collect();
+            tasks
+                .into_iter()
+                .flat_map(|task| task.join().unwrap())
+                .collect::<std::collections::HashSet<_>>()
+        });
+        assert_eq!(all.len(), 65600);
+        assert!(
+            all.iter()
+                .all(|id| axiom_pool_protocol::hex_bytes(id, 32).is_ok())
+        );
+        assert_eq!(std::mem::size_of_val(&ids), 32);
+        assert!(!all.contains(&ImageIds::new().next().unwrap()));
+        ids.sequence.store(u64::MAX, Ordering::Relaxed);
+        assert!(ids.next().is_err());
+        assert!(ids.next().is_err());
+    }
+
+    #[tokio::test]
+    async fn cancellation_does_not_recycle_an_image_id() {
+        let ids = std::sync::Arc::new(ImageIds::new());
+        let task_ids = ids.clone();
+        let (sender, receiver) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let id = task_ids.next().unwrap();
+            sender.send(id.clone()).unwrap();
+            std::future::pending::<()>().await;
+            id
+        });
+        let first = receiver.await.unwrap();
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+        assert_ne!(ids.next().unwrap(), first);
+    }
+}
+
 pub struct PrivateEngines {
     http: reqwest::Client,
     llm_origin: Option<String>,
@@ -182,7 +253,7 @@ pub struct PrivateEngines {
     image_origin: Option<String>,
     quality_images: bool,
     model: Option<String>,
-    image_ids: Arc<Mutex<BTreeSet<String>>>,
+    image_ids: ImageIds,
 }
 pub async fn bounded_json(mut response: reqwest::Response, limit: usize) -> Result<Value> {
     let mut bytes = Zeroizing::new(Vec::new());
@@ -241,7 +312,7 @@ impl PrivateEngines {
             image_origin,
             quality_images: false,
             model,
-            image_ids: Arc::new(Mutex::new(BTreeSet::new())),
+            image_ids: ImageIds::new(),
         })
     }
 
@@ -515,10 +586,44 @@ impl PrivateEngines {
         Ok(())
     }
 
+    /// Submit one render. Only an answer that names this exact job as refused
+    /// proves that nothing was started for it. Any other failure says nothing
+    /// about the engine.
+    async fn submit_media(
+        &self,
+        origin: &str,
+        token: &str,
+        request: &Value,
+        id: &str,
+        digest: &str,
+    ) -> Result<reqwest::Response> {
+        let mut response = self
+            .http
+            .post(format!("{origin}/axiom/v1/generate"))
+            .bearer_auth(token)
+            .json(request)
+            .send()
+            .await?;
+        if response.status() != reqwest::StatusCode::BAD_REQUEST {
+            return Ok(response.error_for_status()?);
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            body.extend_from_slice(&chunk);
+            ensure!(body.len() <= 1024, "engine refusal limit");
+        }
+        ensure!(
+            strict::decode::<Value>(&body)?
+                == json!({"kind": "refused", "job_id": id, "request_sha256": digest}),
+            "unconfirmed engine refusal"
+        );
+        Err(EngineRefused.into())
+    }
+
     async fn image(
         &self,
-        job: &Job,
         request: ImageRequest,
+        cancel: CancellationToken,
         events: mpsc::Sender<Event>,
     ) -> Result<Completed> {
         let ImageRequest {
@@ -536,13 +641,7 @@ impl PrivateEngines {
             .context("image engine unavailable")?;
         use sha2::{Digest, Sha256};
         self.validate_image_limits(width, height, steps)?;
-        let id = hex::encode(rand::random::<[u8; 32]>());
-        let mut seen = self.image_ids.lock().await;
-        ensure!(
-            seen.len() < 65536 && seen.insert(id.clone()),
-            "image job identity reused"
-        );
-        drop(seen);
+        let id = self.image_ids.next()?;
         let input_image_pixels: u64 = references.iter().map(|image| image.pixels()).sum();
         let references: Vec<_> = references.into_iter().map(|image| image.data).collect();
         let mut request = json!({"prompt":prompt,"uncensored":uncensored,
@@ -554,21 +653,25 @@ impl PrivateEngines {
         let token =
             std::env::var("AXIOM_IMAGE_ENGINE_TOKEN").context("private image token unavailable")?;
         let response = self
+            .submit_media(origin, &token, &request, &id, &digest)
+            .await?;
+        let signal = self
             .http
-            .post(format!("{origin}/axiom/v1/generate"))
+            .post(format!("{origin}/axiom/v1/cancel"))
             .bearer_auth(token)
-            .json(&request)
-            .send()
-            .await?
-            .error_for_status()?;
-        let image = read_media_response(
-            response,
-            &id,
-            &digest,
-            ResultFormat::Png(width, height),
-            u64::from(steps),
-            job.binding.limits.deadline,
-            &events,
+            .json(&json!({"job_id": id, "request_sha256": digest}))
+            .timeout(Duration::from_secs(2));
+        let image = drain_media(
+            cancel,
+            signal,
+            read_media_response(
+                response,
+                &id,
+                &digest,
+                ResultFormat::Png(width, height),
+                u64::from(steps),
+                &events,
+            ),
         )
         .await?;
         events
@@ -587,9 +690,9 @@ impl PrivateEngines {
     }
     async fn video(
         &self,
-        job: &Job,
         input: Input,
         events: mpsc::Sender<Event>,
+        cancel: CancellationToken,
     ) -> Result<Completed> {
         let Input::Video {
             prompt,
@@ -616,21 +719,25 @@ impl PrivateEngines {
         let token =
             std::env::var("AXIOM_VIDEO_ENGINE_TOKEN").context("private video token unavailable")?;
         let response = self
+            .submit_media(origin, &token, &request, &id, &digest)
+            .await?;
+        let signal = self
             .http
-            .post(format!("{origin}/axiom/v1/generate"))
+            .post(format!("{origin}/axiom/v1/cancel"))
             .bearer_auth(token)
-            .json(&request)
-            .send()
-            .await?
-            .error_for_status()?;
-        let bytes = read_media_response(
-            response,
-            &id,
-            &digest,
-            ResultFormat::Mp4(preset.spec()),
-            preset.steps(),
-            job.binding.limits.deadline,
-            &events,
+            .json(&json!({"job_id": id, "request_sha256": digest}))
+            .timeout(Duration::from_secs(2));
+        let bytes = drain_media(
+            cancel,
+            signal,
+            read_media_response(
+                response,
+                &id,
+                &digest,
+                ResultFormat::Mp4(preset.spec()),
+                preset.steps(),
+                &events,
+            ),
         )
         .await?;
         events
@@ -648,8 +755,19 @@ impl PrivateEngines {
     }
 }
 
+/// The engine refused the job before it started anything.
 #[derive(Debug)]
-pub(crate) struct DrainedRenderError;
+pub struct EngineRefused;
+impl std::fmt::Display for EngineRefused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("media engine refused the job")
+    }
+}
+impl std::error::Error for EngineRefused {}
+
+/// The render ended early and the engine cleaned up after it.
+#[derive(Debug)]
+pub struct DrainedRenderError;
 impl std::fmt::Display for DrainedRenderError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("media render failed after cleanup")
@@ -663,13 +781,33 @@ enum ResultFormat {
     Mp4(axiom_pool_protocol::video::VideoSpec),
 }
 
+/// Only a controller-confirmed cancellation or the job's deadline reaches this
+/// token. The engine installs its owner before sending headers. A signal (even
+/// a 202 response) never releases capacity. Always drain the original,
+/// identity-bound stream.
+async fn drain_media(
+    cancel: CancellationToken,
+    signal: reqwest::RequestBuilder,
+    read: impl std::future::Future<Output = Result<Vec<u8>>>,
+) -> Result<Vec<u8>> {
+    tokio::pin!(read);
+    tokio::select! {
+        result = &mut read => return result,
+        () = cancel.cancelled() => {}
+    }
+    tokio::select! {
+        result = &mut read => return result,
+        _ = signal.send() => {}
+    }
+    read.await
+}
+
 async fn read_media_response(
     mut response: reqwest::Response,
     id: &str,
     digest: &str,
     format: ResultFormat,
     expected_steps: u64,
-    deadline: u64,
     events: &mpsc::Sender<Event>,
 ) -> Result<Vec<u8>> {
     use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -683,7 +821,6 @@ async fn read_media_response(
     let mut drained_error = false;
     let mut completed_steps = 0;
     while let Some(chunk) = response.chunk().await? {
-        ensure!(crate::now() < deadline, "image deadline");
         received += chunk.len();
         ensure!(received <= limit, "image response limit");
         for fragment in chunk.split_inclusive(|byte| *byte == b'\n') {
@@ -758,7 +895,8 @@ async fn read_media_response(
 mod image_stream_tests {
     use super::*;
     use axum::{Router, body::Body, routing::get};
-    use std::convert::Infallible;
+    use std::{convert::Infallible, sync::Arc};
+    use tokio::sync::Mutex;
 
     #[test]
     fn image_profiles_preserve_legacy_and_pixel_limits() {
@@ -814,6 +952,45 @@ mod image_stream_tests {
     }
 
     #[tokio::test]
+    async fn media_cancel_acknowledgement_never_releases_an_undrained_render() {
+        let (ack, acknowledged) = tokio::sync::oneshot::channel();
+        let tx = Arc::new(Mutex::new(Some(ack)));
+        let app = Router::new().route(
+            "/cancel",
+            axum::routing::post(move || {
+                let tx = tx.clone();
+                async move {
+                    tx.lock().await.take().unwrap().send(()).unwrap();
+                    axum::http::StatusCode::ACCEPTED
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/cancel", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let signal = reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .post(url);
+        let cancel = CancellationToken::new();
+        let (release, drained) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(drain_media(cancel.clone(), signal, async move {
+            drained.await.unwrap();
+            Err(DrainedRenderError.into())
+        }));
+        cancel.cancel();
+        tokio::time::timeout(Duration::from_secs(3), acknowledged)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!task.is_finished());
+        release.send(()).unwrap();
+        assert!(task.await.unwrap().unwrap_err().is::<DrainedRenderError>());
+        server.abort();
+    }
+
+    #[tokio::test]
     async fn progress_crosses_http_chunks_before_the_image_result() {
         use base64::{Engine as _, engine::general_purpose::STANDARD};
         let (body, response, server) = response().await;
@@ -825,7 +1002,6 @@ mod image_stream_tests {
                 "bound",
                 ResultFormat::Png(256, 256),
                 8,
-                crate::now() + 30,
                 &events,
             )
             .await
@@ -883,7 +1059,6 @@ mod image_stream_tests {
                     "bound",
                     ResultFormat::Png(256, 256),
                     8,
-                    crate::now() + 30,
                     &events
                 )
                 .await
@@ -999,7 +1174,7 @@ impl Engine for PrivateEngines {
                 )
                 .await
             }
-            video @ Input::Video { .. } => self.video(job, video, events).await,
+            video @ Input::Video { .. } => self.video(video, events, cancel).await,
             Input::Image {
                 prompt,
                 references,
@@ -1010,7 +1185,6 @@ impl Engine for PrivateEngines {
                 seed,
             } => {
                 self.image(
-                    job,
                     ImageRequest {
                         prompt,
                         references,
@@ -1020,6 +1194,7 @@ impl Engine for PrivateEngines {
                         steps,
                         seed,
                     },
+                    cancel,
                     events,
                 )
                 .await
@@ -1038,7 +1213,10 @@ mod chat_contract_tests {
         response::{IntoResponse, Response},
         routing::{get, post},
     };
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicUsize},
+    };
 
     async fn mock_llm(
         healthy: Arc<AtomicBool>,
@@ -1094,6 +1272,12 @@ mod chat_contract_tests {
                                     }));
                                     Body::from(format!("{c1}{c2}"))
                                 }
+                                "success" => Body::from(format!("data: {}\n\ndata: [DONE]\n\n", json!({
+                                    "id": format!("chatcmpl-{req_id}"),
+                                    "model":"example",
+                                    "choices":[{"index":0,"delta":{"content":"ok"},"finish_reason":"stop"}],
+                                    "usage":{"prompt_tokens":100,"completion_tokens":1}
+                                }))),
                                 "wrong_id" => {
                                     let c1 = format!("data: {}\n\ndata: [DONE]\n\n", json!({
                                         "id": "chatcmpl-tampered",
@@ -1132,6 +1316,41 @@ mod chat_contract_tests {
         let addr = listener.local_addr().unwrap();
         let server = tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         (format!("http://{addr}"), server)
+    }
+
+    #[tokio::test]
+    async fn reasoning_capabilities_match_validation_and_engine_completion() {
+        let (origin, server) = mock_llm(Arc::new(AtomicBool::new(true)), "success").await;
+        let engine = PrivateEngines::new(Some(origin), None, Some("example".into()), None).unwrap();
+        let grant = axiom_pool_protocol::test_support::Fixture::new().grant("chat", crate::now());
+        for effort in axiom_pool_protocol::types::REASONING_EFFORTS
+            .iter()
+            .copied()
+            .chain(["high", "low", "other"])
+        {
+            let input = Input::Chat {
+                messages: vec![axiom_pool_protocol::types::Message::text("user", "hi")],
+                max_tokens: 10,
+                reasoning_effort: effort.into(),
+                tools: vec![],
+            };
+            if matches!(effort, "high" | "low" | "other") {
+                assert!(input.validate_reasoning().is_err());
+                assert!(input.validate(&grant.binding).is_err());
+                assert!(chat_template(effort).is_err());
+                continue;
+            }
+            input.validate(&grant.binding).unwrap();
+            let job = Job {
+                engine_id: axiom_pool_protocol::random_id(),
+                binding: grant.binding.clone(),
+                cache_salt: "salt".into(),
+            };
+            let (tx, _rx) = mpsc::channel(8);
+            let result = engine.run(&job, input, tx).await.unwrap();
+            assert_eq!(result.finish_reason, "stop");
+        }
+        server.abort();
     }
 
     #[tokio::test]

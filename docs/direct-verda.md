@@ -51,6 +51,51 @@ existing GPU/statement/policy limits. No prompt, response, account, request nonc
 or private key enters this cache. This avoids an AMD KDS download storm when
 independent customers connect to the same CPU.
 
+The worker stores signed receipts before attempting delivery. Each controller
+has its own outbox. The retry loop processes up to 32 eligible receipts per
+pass with four concurrent deliveries. A failed or interrupted delivery backs
+off for 15 seconds, doubling up to 240 seconds. Restart clears the in-memory
+delay and retains the committed file. The same signed receipt can reach the
+controller again after a lost acknowledgement, so settlement must remain
+idempotent.
+
+The guest relay streams request bodies to the worker in chunks of at most
+64 KiB. Its exchange limit remains 288 MiB for both ciphertext formats.
+The relay allows 1 KiB for an attestation challenge, 16 KiB for admission
+or maintenance, 64 KiB for control and no body for health checks. Four
+control slots and four slots for health checks remain separate from the
+sixteen exchange slots. An exchange owns its slot from start to end. The other
+routes take a slot only while the worker answers them: the relay first reads
+the complete request and later delivers the buffered answer without a slot, so
+slow connections cannot keep others from evidence, admission or health checks.
+
+Every wait on a client has a limit:
+
+| Wait | Limit | Result |
+| --- | --- | --- |
+| complete request headers, or an idle connection | 120 seconds | closed |
+| body of the control routes | 15 seconds in total | `408` |
+| next part of an exchange upload | 30 seconds | `408` |
+| complete exchange upload | 150 seconds | `403` |
+| client that takes no response data | 60 seconds | closed |
+
+An upload may be slow while it keeps moving. A request proof is valid for at
+most 120 seconds, so an upload that reaches the total limit could not be
+accepted. It gets the same `403` as one that the worker refuses for an expired
+proof.
+
+The worker still materializes bounded ciphertext for authenticated processing.
+When it is not admitted or is under maintenance it discards the body before
+answering, so the client receives that `503` instead of a relay failure.
+
+The collector has two FIFO slots shared by public verification and renewal.
+A virtual-time scheduling test models four simultaneous public checks followed
+by a renewal. With each slot occupied for 14.3 seconds (the historical full
+transport setup time below), the public checks finish within 28.6 seconds
+and renewal waits 28.6 seconds and finishes at 42.9 seconds. These fit the
+70-second client timeout and normal 90-second renewal margin in this model.
+Vendor latency and host capacity require separate deployment measurements.
+
 Concurrent admission preparation waits within the bounded control ingress.
 The worker reuses its own successful full appraisal only when that appraisal
 covers the entire newly signed lease. Client lease expiries align to ten-second
@@ -74,7 +119,7 @@ its original allocation until the engine actually completes; its output is
 discarded and no completion is delivered. Other customers keep running. A
 queued disconnect releases its waiting ticket before claim. Unknown engine
 ownership and execution failures still quarantine the complete worker;
-uncertain claims and accounting failures fence their issuing controller. A full
+accounting failures quarantine their issuing controller. A full
 queue or queue timeout returns an
 E2EE request-bound refusal, with clean EOF, without an inference claim, output,
 or charge. The account controller separately admits up to 100 image tickets
@@ -86,7 +131,8 @@ exchange ends the attempt without a replay. Account fairness depends on
 platform-issued account-bound grants. Local operator admission is scoped to
 operator use.
 
-`/livez` reports worker/ledger health independently of admission lease expiry.
+`/livez` reports worker/ledger health independently of admission lease expiry
+and of a controller that is temporarily suspended.
 The guest supervisor checks all child processes plus text, image and worker
 liveness. A process exit or three failed checks causes complete shutdown and
 key destruction. It never replaces a single engine behind an existing worker.
@@ -103,6 +149,11 @@ The TLS-pinned liveness probe consumes the complete small response, capped at
 16 KiB after its status line, before closing the connection. This prevents unread
 application data during TLS shutdown from turning a healthy response into a
 false outage. The response deadline and exact bound TLS certificate still apply.
+By default the watchdog resolves `axiom-direct-verify` on its executable path.
+To pin an installation, supply a `verifier` object containing exactly `binary`
+(an absolute executable path) and `binary_sha256` (64 lowercase hex digits).
+The watchdog checks this pin at startup and again for each appraisal.
+
 Each boot gets 20 minutes by default to load its models and start its engines.
 For a larger inventory, set `startup_grace_seconds` in the watchdog's worker
 configuration to cover its measured cold start (up to three hours). A
@@ -134,8 +185,13 @@ the worker tries its ordinary boot-disk cache and the pinned model sources.
 Before staging, manually shutting down, or changing boot artifacts, create
 `maintenance` in the watchdog state directory and confirm the watchdog reports
 maintenance. Remove it only after the intended boot is independently verified.
-A `blocked` sentinel stops power actions after exhausted recovery. Investigate,
-remove that sentinel, and reset the state to `starting` to resume. For planned
+Either the `blocked` sentinel or the persisted blocked phase stops power
+actions. Investigate and restore the instance, stop the watchdog, then run
+the same command with `--recover`. It requires a running instance, fresh
+verified health and no maintenance marker. It resets consecutive failures,
+retains the hourly restart count and clears both blocking records without
+submitting a power action. Retry this command after interruption, then restart
+the watchdog. Leave the state files under watchdog control. For planned
 maintenance of an admitted candidate, use the publisher-approved `boot-stock-next`
 transition below, then one provider Shutdown/Start after customer work drains.
 
@@ -474,8 +530,11 @@ and schedules successful lease renewals 90 seconds before lease expiry (clamped
 to 1–120 seconds, with a 20-second retry interval on failure). It claims execution only
 after the private tokenizer and bounded scheduler admit the request. Claims
 revalidate the grant's parent account session; a definitively fenced, unclaimed
-request does not quarantine another customer's worker. An ambiguous claim still
-fences its issuing controller. Signed receipt metadata is queued in private RAM and sent
+request does not affect another customer's work. A claim that the controller
+does not answer never reaches the engine. The worker reports that attempt as
+failed, repeating an unanswered report for about two minutes, and keeps serving.
+The controller releases an attempt it never hears about shortly after its
+deadline. Signed receipt metadata is queued in private RAM and sent
 to the durable controller ledger, with the verified client able to reconcile the
 same receipt. Identical receipts settle once; inference is never replayed.
 
@@ -488,18 +547,37 @@ other). Each controller has an independent registration/renewal loop, lease,
 claim ledger and private receipt outbox. A grant is accepted only from the
 configured controller whose key signed it *and* whose origin it names, so
 controllers that share an issuer key still settle separately; it is claimed,
-cancelled and settled only with that controller. An uncertain claim or
-settlement quarantines only that controller. Registration and renewal remain independent background
+cancelled and settled only with that controller. Registration and renewal remain independent background
 loops for each controller; a failed renewal never extends its signed lease.
 Request-status polls run separately from encrypted events, with a five-second
 attempt timeout and two-second retry interval. Transport errors, HTTP 429 and
-5xx preserve only the existing signed authorization. Lease expiry or definitive
-denial closes output/admission, drains already-owned work without authenticating
-success, and keeps other controllers available. A healthy engine is not retired
-for an account API outage. Engine failures and shutdown
-still quarantine the whole boot. Liveness reflects engine health independently
-of every controller's availability/ledger; only the primary's first verified
-lease commits the boot. The
+5xx preserve only the existing signed authorization. A healthy engine is not
+retired for an account API outage.
+
+The worker keeps these results apart:
+
+- A request deadline, a customer cancellation or a refusal of one attempt ends
+  that attempt only. The controller marks such a refusal with
+  `detail.code=attempt_refused`.
+- Any other definitive refusal, or an expired registration, suspends that
+  controller. Its lease is dropped, no further grants are accepted, and its
+  running work drains without authenticating success. Other controllers stay
+  available.
+- A local accounting failure quarantines that controller until the next boot.
+- Engine failures and shutdown quarantine the whole boot. With separate media
+  engines an unknown outcome closes only [that lane](media-worker.md#when-a-lane-stays-open).
+
+A suspended controller recovers only through a new registration that the worker
+starts after the denial, with a fresh challenge and complete evidence. A lease
+presented to `/v1/admission`, a renewal, or a registration already under way
+cannot reopen it, and work from before the suspension never resumes. The next
+registration starts as soon as 20 seconds have passed since the previous one.
+`/livez` stays successful while a suspended controller can register again,
+because the account service checks it before registering a worker. If every
+controller is still closed ten minutes after suspension, `/livez` fails and the
+guest shuts down for a fresh boot.
+
+Only the primary's first verified lease commits the boot. The
 shared engine capacity is enforced locally, so concurrent controllers queue or
 receive an authenticated busy refusal rather than overcommitting the GPU.
 
@@ -606,7 +684,11 @@ references can come from attachments or generated images in the same
 conversation. References are normalized to bounded PNGs before encryption,
 rechecked in the worker, and counted in signed terminal input-pixel usage.
 The image engine's result is bound to all generation parameters and ordered
-reference bytes. The image LoRA is temporarily disabled for every chat model;
+reference bytes. Each engine generates a fresh 192-bit random namespace and
+appends a checked 64-bit sequence to form each private job ID. Cancellation
+never reuses a number. Across engine restarts uniqueness is probabilistic.
+Both regular uploads and references apply image orientation before resizing
+and remove the source metadata. The image LoRA is temporarily disabled for every chat model;
 generation, editing and regeneration use the base image model.
 Document uploads remain unavailable.
 
@@ -617,10 +699,29 @@ background task checks every 20 seconds and prepares proof and admission for
 Valid foreground cache hits do not wait for the background network request.
 Both proof and admission must still cover the full new request deadline with
 a safety margin; keys, grants and nonces are fresh for every inference.
-Failure discards the cache, explicit Refresh invalidates it, and dropping the
-account provider cancels renewal. Inference is never replayed automatically.
+A failed verification clears the cache. Worker transport errors invalidate
+the matching connection only. Request validation, admission capacity, caller
+cancellation and callback errors leave a usable connection available. After a
+worker is replaced, a cached proof can therefore delay the switch until it no
+longer covers a new request, at most 55 seconds for the normal 180-second chat.
+Explicit Refresh invalidates it and dropping the account provider cancels
+renewal. Inference is never replayed automatically.
 The privacy report retains the proof's original local verification time.
 
+For Direct clients, the installed `minimum_policy_sequence` is the floor for
+each independent verification. A publisher update must preserve or raise that floor. The
+application must save the updated configuration for the new floor to survive
+a restart. An observed policy sequence belongs to the verified proof. When a
+video or quality image outlives its proof, the renewed proof's sequence must
+be at least the previous one. Observations
+alone do not rewrite the installed floor. The separate Pool client also
+raises its in-memory minimum after successful verification and shares that
+value across clones. Constructing a new Pool client initializes the minimum
+from its installed configuration.
+
+The Rust clients and worker accept `medium` and `none` for chat reasoning.
+The latter disables thinking on the medium template. Other modes return
+`unsupported reasoning effort` before the client requests a reservation.
 Thinking remains On for the user's normal chats. Initial verification and
 admission still have startup costs: the transport check took 14.3 seconds to
 prepare, and the first engine request after this boot took 22.2 seconds to
@@ -654,6 +755,13 @@ recovery. Clients cannot clear quarantine or replay inference automatically.
   GPU confidential computing enabled in production mode, developer tools off.
 - Ubuntu kernel `7.0.0-38-generic`, NVIDIA open driver `595.91.07`, virtio root
   `/dev/vda1` and separate ext4 boot partition `/dev/vda13`.
+  The trusted builder installs the kernel, precompiled module and NVIDIA
+  userspace from the [Ubuntu archive snapshot](https://snapshot.ubuntu.com/)
+  at `20261102T093000Z`. Ubuntu replaces older driver packages in the live
+  indexes. The snapshot applies only to these two installation steps.
+  Install the kernel first so the NVIDIA package can update its initramfs.
+  When qualifying a new driver, review the kernel and module together with
+  the userspace versions, then test a clean build and an attested GPU boot.
 - Approximately 87 GiB guest RAM. The 44.94 GiB pinned model inventory lives in
   a 52 GiB private tmpfs; there is no swap or persistent prompt/output cache.
   Untrusted persistent storage may cache only public, hash-pinned model bytes.
@@ -926,6 +1034,14 @@ building. The ordinary local builder remains available with the default
 `--builder-storage bind`.
 
 ## Activate, qualify and recover
+
+Local preparation and upload stage the public source and candidate files.
+A clean stock SSH guest also needs the activation interpreter. After upload,
+run `bash /opt/axiom-src/deploy/direct/prepare.sh activation-runtime` on the
+stock guest as root. This stage provisions Python 3.12.16 and installs the
+hash-locked attestation dependencies in `/opt/axiom/attestation`. An existing
+`dependencies` installation already includes this runtime. Activation checks
+that the interpreter can import the required modules before staging boot links.
 
 After inspecting the locally signed artifacts and completing the loader
 checks, stage the boot links:

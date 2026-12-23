@@ -29,7 +29,9 @@ def test_2k_outputs_use_the_base_model_and_unscaled_references(monkeypatch, unce
         calls["sample"] = args
         raise Sampled
     recipe = object.__new__(ComfyRecipe)
-    recipe.model = "base"
+    recipe.model = SimpleNamespace(model_options={"disable_cfg1_optimization": True})
+    recipe.fraction = None
+    recipe.torch = recipe.management = None
     recipe.uncensored_model = "disabled adapter"
     recipe.clip = SimpleNamespace(clone=lambda: "clip")
     recipe.vae = "vae"
@@ -51,7 +53,7 @@ def test_2k_outputs_use_the_base_model_and_unscaled_references(monkeypatch, unce
     with pytest.raises(Sampled):
         recipe._sample(value, references, lambda _: None)
     assert calls["images"] is references and calls["resolution"] == 0
-    assert calls["selected_model"] == "base"
+    assert calls["selected_model"] is recipe.model
     _, cfg, sampler, sigmas, latent = calls["sample"]
     assert cfg == 1 and sampler == "euler"
     assert [float(s) for s in sigmas.split(",")] == recipe.runtime["image"]["sigmas"]
@@ -169,18 +171,22 @@ def test_media_v3_switches_fast_turbo_and_quality_base_and_dynamic_ref_budget(mo
         assert tw * th <= budget
         assert tw * th * count <= 1_350_000
 
-    # Verify Fast (8 steps, Turbo LoRA, CFG 1, ManualSigmas) vs Quality (25 steps, Base, CFG 3, BasicScheduler).
+    # Verify Fast (8 steps, Turbo LoRA, CFG 1 single-pass BasicGuider, ManualSigmas)
+    # vs Quality (25 steps, Base, CFG 3 two-branch CFGGuider, BasicScheduler).
     calls = []
     class Sampled(Exception):
         pass
     recipe = object.__new__(ComfyRecipe)
     recipe.model_profile = "media-v3"
-    recipe.model = "media-v3-base"
-    recipe.turbo_model = "media-v3-turbo"
+    recipe.model = SimpleNamespace(name="media-v3-base", model_options={})
+    recipe.turbo_model = SimpleNamespace(name="media-v3-turbo", model_options={})
+    recipe.fraction = None
+    recipe.torch = recipe.management = None
     recipe.clip = SimpleNamespace(clone=lambda: "clip")
     recipe.vae = "vae"
+    recipe._positive = lambda clip, prompt, imgs: (calls.append(("positive", prompt)), "pos")[1]
     recipe.qwen = SimpleNamespace(
-        QwenImage21Cache=SimpleNamespace(execute=lambda m, *a: (calls.append(("cache", m)), [m])[1]),
+        QwenImage21Cache=SimpleNamespace(execute=lambda m, placement, *a: (calls.append(("cache", m.name, placement)), [m])[1]),
         TextEncodeQwenImage21=SimpleNamespace(
             execute=lambda clip, pos, neg, **kw: (
                 calls.append(("encode", pos, neg, kw["resolution"])),
@@ -189,6 +195,7 @@ def test_media_v3_switches_fast_turbo_and_quality_base_and_dynamic_ref_budget(mo
         ),
     )
     recipe.sampling = SimpleNamespace(
+        BasicGuider=SimpleNamespace(execute=lambda m, p: (calls.append(("basic", m.name, p)), [p])[1]),
         CFGGuider=SimpleNamespace(execute=lambda m, p, n, cfg: (calls.append(("cfg", cfg)), [cfg])[1]),
         RandomNoise=SimpleNamespace(execute=lambda seed: [seed]),
         KSamplerSelect=SimpleNamespace(execute=lambda name: [name]),
@@ -207,12 +214,21 @@ def test_media_v3_switches_fast_turbo_and_quality_base_and_dynamic_ref_budget(mo
         with pytest.raises(Sampled):
             recipe._sample(req, {}, lambda _: None)
         if steps == 8:
-            assert ("cache", "media-v3-turbo") in calls
-            assert ("encode", "A fox", "", 0) in calls
-            assert ("cfg", 1.0) in calls
+            assert ("cache", "media-v3-turbo", "auto") in calls
+            assert ("positive", "A fox") in calls
+            assert ("basic", "media-v3-turbo", "pos") in calls
             assert ("manual_sigmas", SIGMAS) in calls
         else:
-            assert ("cache", "media-v3-base") in calls
+            assert ("cache", "media-v3-base", "auto") in calls
             assert ("encode", "A fox", MEDIA_V3_NEGATIVE_PROMPT, 0) in calls
             assert ("cfg", QUALITY_CFG) in calls
             assert ("scheduler", "simple", QUALITY_STEPS, 1.0) in calls
+
+    # Disabling CFG 1 optimization falls back to two-branch TextEncodeQwenImage21 + CFGGuider.
+    calls.clear()
+    recipe.turbo_model.model_options = {"disable_cfg1_optimization": True}
+    with pytest.raises(Sampled):
+        recipe._sample(engine_input(base_req | {"steps": 8}), {}, lambda _: None)
+    assert ("cache", "media-v3-turbo", "auto") in calls
+    assert ("encode", "A fox", "", 0) in calls
+    assert ("cfg", 1.0) in calls

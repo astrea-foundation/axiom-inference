@@ -203,8 +203,10 @@ and [GPU claims definitions](https://docs.nvidia.com/attestation/advanced-docume
 On ambiguous execution, cancellation or engine failure, the worker quarantines
 itself instead of returning GPU budget to new work. The supervisor stops the
 whole workload, and the boot marker prevents a frontend-only restart. Replace
-the complete VM to begin another production epoch. Ordinary TLS or a platform
-boolean never substitutes for local hardware verification.
+the complete VM to begin another production epoch. A media engine that
+[confirms the end of a job](media-worker.md#when-a-lane-stays-open) leaves no
+such ambiguity. Ordinary TLS or a platform boolean never substitutes for local
+hardware verification.
 
 ## Test operation
 

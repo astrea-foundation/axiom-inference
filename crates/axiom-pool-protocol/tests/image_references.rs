@@ -186,3 +186,57 @@ fn large_chat_image_histories_use_signed_pixel_budgets_not_image_counts() {
     assert!(input.validate(&grant.binding).is_err());
     assert!(usage.validate(&grant.binding).is_err());
 }
+
+#[test]
+fn image_and_video_prompts_share_the_rule_of_the_render_engine() {
+    let f = Fixture::new();
+    let mut image_grant = f.grant("owner", 1000);
+    image_grant.binding.operation = Operation::Image;
+    let mut video_grant = f.grant("owner", 1000);
+    video_grant.binding.operation = Operation::Video;
+    let preset = axiom_pool_protocol::video::VideoPreset::Square5s;
+    video_grant.binding.limits.video = Some(preset.spec());
+    video_grant.binding.limits.input_image_pixels = 16 * 16;
+    let image = |prompt: &str| Input::Image {
+        prompt: prompt.into(),
+        references: vec![],
+        uncensored: false,
+        width: 256,
+        height: 256,
+        steps: 8,
+        seed: 1,
+    };
+    let video = |prompt: &str| Input::Video {
+        prompt: prompt.into(),
+        references: vec![f.image()],
+        opening_reference_index: None,
+        preset,
+        seed: 1,
+    };
+    // The limit counts bytes, not characters.
+    let longest = "é".repeat(4096);
+    let accepted = ["a", " a ", "\u{200b}", longest.as_str()];
+    // Python treats U+001C to U+001F as blank, and the engine is Python.
+    let too_long = format!("{longest}a");
+    let refused = [
+        "",
+        " ",
+        "\n\t\u{a0}\u{2003}",
+        "\u{1c}\u{1d}\u{1e}\u{1f}",
+        too_long.as_str(),
+    ];
+    for prompt in accepted {
+        image(prompt).validate(&image_grant.binding).unwrap();
+        video(prompt).validate(&video_grant.binding).unwrap();
+    }
+    for prompt in refused {
+        assert!(
+            image(prompt).validate(&image_grant.binding).is_err(),
+            "{prompt:?}"
+        );
+        assert!(
+            video(prompt).validate(&video_grant.binding).is_err(),
+            "{prompt:?}"
+        );
+    }
+}

@@ -31,6 +31,33 @@ def start_child(arguments):
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True))
 
 
+def stop_children(children):
+    errors = []
+
+    def signal_group(child, action):
+        try:
+            os.killpg(child.pid, action)
+        except ProcessLookupError:
+            pass  # The process group has already exited.
+        except OSError as error:
+            errors.append(error)
+
+    # Descendants may still share a group after its leader exits.
+    for child in reversed(children):
+        signal_group(child, signal.SIGTERM)
+    for child in children:
+        try:
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                signal_group(child, signal.SIGKILL)
+                child.wait(timeout=10)
+        except (OSError, subprocess.SubprocessError) as error:
+            errors.append(error)
+    if errors:
+        raise ExceptionGroup('workload teardown failed', errors)
+
+
 def main():
     cfg = json.loads(os.environ['AXIOM_WORKER_CONFIG_JSON'])
     if (cfg.get('provider', 'tinfoil') != 'tinfoil' or cfg.get('fixture', False)
@@ -87,15 +114,5 @@ if __name__ == '__main__':
         print('confidential workload unavailable; replace VM', file=sys.stderr)
         code = 1
     finally:
-        for child in reversed(children):
-            try:
-                os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
-        for child in children:
-            try:
-                child.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                os.killpg(child.pid, signal.SIGKILL)
-                child.wait()
+        stop_children(children)
     sys.exit(code)
